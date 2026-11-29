@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         EngForge 2026 工程训练智慧树自动答题
 // @namespace    https://mjy.js.org/nwafu-engforge-2026/
-// @version      2.0.1
-// @description  面向西北农林科技大学 2026 年 11 月开展的工程训练智慧树课程：内置全课静态题库（1,071 题覆盖 11 项作业与 91 个知识点），支持一键全自动托管（自动刷必学课 → 刷满掌握度小测验 → 章节测验满分连刷）与跨刷新/重启断点续做。
+// @version      2.1.0
+// @description  面向西北农林科技大学 2026 年 11 月开展的工程训练智慧树课程：内置全课静态题库（1,071 题覆盖 11 项作业与 91 个知识点），支持一键全自动托管（自动刷必学课 → 章节测验满分连刷 → 补齐剩余掌握度小测验）与跨刷新/重启断点续做。
 // @author       majianyu2007
 // @homepageURL  https://mjy.js.org/nwafu-engforge-2026/
 // @supportURL   https://github.com/majianyu2007/nwafu-engforge-2026/issues
@@ -24,7 +24,7 @@
 (function () {
   'use strict';
 
-  const VERSION = '2.0.1';
+  const VERSION = '2.1.0';
   const HW_BANK_URL = 'https://mjy.js.org/nwafu-engforge-2026/data/questions.json';
   const MASTERY_BANK_URL = 'https://mjy.js.org/nwafu-engforge-2026/data/mastery-questions.json';
   const HOMEPAGE_URL = 'https://mjy.js.org/nwafu-engforge-2026/';
@@ -44,7 +44,7 @@
 
   const STAGE_LABELS = {
     study: '自动刷课',
-    mastery: '掌握度测验',
+    mastery: '掌握度小测',
     homework: '章节测验'
   };
 
@@ -203,8 +203,8 @@
   function getStageBadgeText(p) {
     if (!p) return '';
     const stage = getCurrentStage(p);
-    const label = STAGE_LABELS[stage] || '全自动托管';
-    return p.stages.length > 1 ? `阶段 ${p.stageIndex + 1}/${p.stages.length} · ${label}` : label;
+    const label = STAGE_LABELS[stage] || '自动托管';
+    return p.stages.length > 1 ? `${p.stageIndex + 1}/${p.stages.length} · ${label}` : label;
   }
 
   function savePipeline(p) {
@@ -307,13 +307,32 @@
   function describeCheckpointSummary(p) {
     if (!p) return '';
     const stage = getCurrentStage(p);
-    const label = STAGE_LABELS[stage] || '全自动托管';
+    const label = STAGE_LABELS[stage] || '自动托管';
+    const prefix = p.stages.length > 1 ? `阶段 ${p.stageIndex + 1}/${p.stages.length} · ${label}` : label;
     const parts = [];
     if (p.study?.completedNodes?.length) parts.push(`已刷课 ${p.study.completedNodes.length} 节`);
+    if (p.homework?.completedTasks?.length) parts.push(`已完成作业 ${p.homework.completedTasks.length} 项`);
     if (p.mastery?.completedNodes?.length) parts.push(`已满掌握度 ${p.mastery.completedNodes.length} 节`);
-    if (p.homework?.completedTasks?.length) parts.push(`已完成测验 ${p.homework.completedTasks.length} 项`);
-    const progressStr = parts.length ? parts.join(' · ') : '已记录断点，可一键续跑';
-    return `${p.stages.length > 1 ? `阶段 ${p.stageIndex + 1}/${p.stages.length} ` : ''}${label}（${progressStr}）`;
+    return parts.length ? `${prefix}（${parts.join(' · ')}）` : prefix;
+  }
+
+  function buildResumeCardHtml(p, resumeBtnId, discardBtnId) {
+    const tagMap = { captcha: '待验证', guard: '待核对', error: '已中止', reopened: '上次未完', user: '已暂停' };
+    const tag = tagMap[p.pauseReason] || '已暂停';
+    return `
+      <div class="ef-resume-card">
+        <div class="ef-resume-head">
+          <span class="ef-resume-title">未完成的托管进度</span>
+          <span class="ef-resume-tag">${tag}</span>
+        </div>
+        <div class="ef-resume-main">${escapeHtml(describeCheckpointSummary(p))}</div>
+        ${p.pauseMessage ? `<div class="ef-resume-note">${escapeHtml(p.pauseMessage)}</div>` : ''}
+        <div class="ef-actions" style="margin-bottom:0">
+          <button class="ef-btn-primary" id="${resumeBtnId}" type="button">继续托管</button>
+          <button class="ef-btn-ghost" id="${discardBtnId}" type="button">清除</button>
+        </div>
+      </div>
+    `;
   }
 
   function navigateToPipelineStage(p) {
@@ -350,7 +369,7 @@
     for (const sel of captchaSelectors) {
       const el = document.querySelector(sel);
       if (el && el.offsetParent !== null && getComputedStyle(el).display !== 'none') {
-        return '检测到图形/滑块验证码，已自动暂停并保存断点。请手动完成验证后点击「继续断点托管」。';
+        return '检测到图形或滑块验证，已自动暂停并保存进度。请手动完成验证后点击「继续托管」。';
       }
     }
     // Detect visible Element UI auth/habit alert dialogs
@@ -360,7 +379,7 @@
     for (const box of boxes) {
       const txt = (box.innerText || '').trim();
       if (/身份认证失败|验证码|拖动滑块|安全验证|学习习惯|登录已过期|重新登录/.test(txt)) {
-        return '检测到平台安全校验或身份确认弹窗，已自动暂停并保存断点。处理完成后点击「继续断点托管」即可续跑。';
+        return '检测到平台安全校验或身份确认弹窗，已自动暂停。处理完成后点击「继续托管」即可续跑。';
       }
     }
     return null;
@@ -650,88 +669,130 @@
         position: fixed;
         top: 68px;
         right: 20px;
-        width: 344px;
+        width: 336px;
         max-width: calc(100vw - 24px);
         z-index: 999999;
         font-family: "SF Pro Text", "SF Pro SC", "PingFang SC", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
         color: #1d1d1f;
         background: rgba(255, 255, 255, 0.94);
-        -webkit-backdrop-filter: saturate(180%) blur(20px);
-        backdrop-filter: saturate(180%) blur(20px);
+        -webkit-backdrop-filter: saturate(180%) blur(22px);
+        backdrop-filter: saturate(180%) blur(22px);
         border: 1px solid rgba(0, 0, 0, 0.08);
         border-radius: 18px;
         overflow: hidden;
         user-select: none;
-        box-shadow: 0 12px 36px rgba(0, 0, 0, 0.12);
+        box-shadow: 0 14px 38px rgba(0, 0, 0, 0.12), 0 1px 2px rgba(0, 0, 0, 0.04);
+        -webkit-font-smoothing: antialiased;
       }
       #engforge-hud.ef-collapsed { width: auto; border-radius: 9999px; }
       #engforge-hud.ef-collapsed .ef-body { display: none; }
-      #engforge-hud * { box-sizing: border-box; }
+      #engforge-hud * { box-sizing: border-box; font-family: inherit; }
       #engforge-hud .ef-header {
         display: flex;
         align-items: center;
         justify-content: space-between;
         gap: 10px;
-        padding: 11px 15px;
-        background: rgba(245, 245, 247, 0.9);
+        padding: 11px 14px;
+        background: rgba(245, 245, 247, 0.88);
         border-bottom: 1px solid rgba(0, 0, 0, 0.06);
         cursor: move;
       }
-      #engforge-hud.ef-collapsed .ef-header { border-bottom: none; padding: 9px 14px; }
+      #engforge-hud .ef-brand-wrap {
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        min-width: 0;
+      }
+      #engforge-hud.ef-collapsed .ef-header { border-bottom: none; padding: 8px 13px; }
       #engforge-hud .ef-title {
         font-size: 14px;
         font-weight: 600;
-        letter-spacing: -0.22px;
+        letter-spacing: -0.02em;
         color: #1d1d1f;
       }
       #engforge-hud .ef-badge {
-        font-size: 12px;
+        display: inline-flex;
+        align-items: center;
+        font-size: 11px;
+        line-height: 1.2;
         color: #0066cc;
-        margin-left: 6px;
+        background: rgba(0, 113, 227, 0.1);
+        padding: 3px 8px;
+        border-radius: 9999px;
         font-weight: 600;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
       }
+      #engforge-hud .ef-badge:empty { display: none; }
       #engforge-hud .ef-toggle {
         background: #ffffff;
         border: 1px solid rgba(0, 0, 0, 0.1);
         border-radius: 9999px;
-        color: #333333;
-        font-size: 12px;
-        padding: 3px 10px;
+        color: #424245;
+        font-size: 11.5px;
+        font-weight: 500;
+        line-height: 1.2;
+        padding: 4px 10px;
         cursor: pointer;
-        transition: transform 0.12s ease;
+        flex-shrink: 0;
+        transition: transform 0.12s ease, background-color 0.15s ease;
       }
+      #engforge-hud .ef-toggle:hover { background: #f5f5f7; }
       #engforge-hud .ef-toggle:active { transform: scale(0.95); }
-      #engforge-hud .ef-body { padding: 14px 15px; }
+      #engforge-hud .ef-body { padding: 13px 14px 12px; }
       #engforge-hud .ef-status {
-        font-size: 13px;
-        line-height: 1.48;
+        font-size: 12.5px;
+        line-height: 1.5;
         color: #1d1d1f;
         margin-bottom: 10px;
         word-break: break-word;
       }
       #engforge-hud .ef-resume-card {
-        background: #f0f6ff;
-        border: 1px solid rgba(0, 113, 227, 0.22);
-        border-radius: 12px;
+        background: #f2f7ff;
+        border: 1px solid rgba(0, 113, 227, 0.18);
+        border-radius: 13px;
         padding: 10px 12px;
         margin-bottom: 10px;
+      }
+      #engforge-hud .ef-resume-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        margin-bottom: 5px;
       }
       #engforge-hud .ef-resume-title {
         font-size: 12px;
         font-weight: 600;
         color: #0066cc;
-        margin-bottom: 3px;
       }
-      #engforge-hud .ef-resume-desc {
+      #engforge-hud .ef-resume-tag {
+        font-size: 10.5px;
+        font-weight: 600;
+        color: #0066cc;
+        background: rgba(0, 113, 227, 0.12);
+        padding: 2px 7px;
+        border-radius: 9999px;
+      }
+      #engforge-hud .ef-resume-main {
         font-size: 12px;
+        font-weight: 500;
         line-height: 1.45;
         color: #1d1d1f;
-        margin-bottom: 8px;
+        margin-bottom: 3px;
       }
-      #engforge-hud .ef-meta {
-        font-size: 12px;
+      #engforge-hud .ef-resume-note {
+        font-size: 11.5px;
+        line-height: 1.45;
         color: #6e6e73;
-        margin-bottom: 8px;
+        margin-bottom: 9px;
+      }
+      #engforge-hud .ef-resume-main:last-of-type { margin-bottom: 9px; }
+      #engforge-hud .ef-meta {
+        font-size: 11.5px;
+        color: #6e6e73;
+        margin-bottom: 7px;
         display: flex;
         justify-content: space-between;
         align-items: center;
@@ -739,7 +800,7 @@
       }
       #engforge-hud .ef-progress-track {
         height: 4px;
-        background: #ececef;
+        background: rgba(0, 0, 0, 0.07);
         border-radius: 9999px;
         overflow: hidden;
         margin-bottom: 11px;
@@ -748,6 +809,7 @@
         height: 100%;
         width: 0%;
         background: #0071e3;
+        border-radius: 9999px;
         transition: width 0.25s ease;
       }
       #engforge-hud .ef-actions {
@@ -761,43 +823,52 @@
         color: #ffffff;
         border: none;
         border-radius: 9999px;
-        padding: 9px 14px;
-        font-size: 13px;
-        font-weight: 400;
+        padding: 8.5px 14px;
+        font-size: 12.5px;
+        font-weight: 500;
+        line-height: 1.3;
         cursor: pointer;
         transition: transform 0.12s ease, opacity 0.15s ease, background-color 0.15s ease;
       }
       #engforge-hud .ef-btn-primary:hover:not(:disabled) { background: #0066cc; }
       #engforge-hud .ef-btn-primary.ef-danger { background: #1d1d1f; }
-      #engforge-hud .ef-btn-primary:active { transform: scale(0.95); }
-      #engforge-hud .ef-btn-primary:disabled { opacity: 0.42; cursor: not-allowed; }
+      #engforge-hud .ef-btn-primary.ef-danger:hover:not(:disabled) { background: #333336; }
+      #engforge-hud .ef-btn-primary:active { transform: scale(0.96); }
+      #engforge-hud .ef-btn-primary:disabled { opacity: 0.38; cursor: not-allowed; }
       #engforge-hud .ef-btn-secondary {
         background: #ffffff;
         color: #0066cc;
-        border: 1px solid #0066cc;
+        border: 1px solid rgba(0, 102, 204, 0.45);
         border-radius: 9999px;
         padding: 8px 13px;
-        font-size: 13px;
+        font-size: 12.5px;
+        font-weight: 500;
+        line-height: 1.3;
         cursor: pointer;
-        transition: transform 0.12s ease, opacity 0.15s ease;
+        transition: transform 0.12s ease, opacity 0.15s ease, background-color 0.15s ease;
         white-space: nowrap;
       }
-      #engforge-hud .ef-btn-secondary:active { transform: scale(0.95); }
-      #engforge-hud .ef-btn-secondary:disabled { opacity: 0.42; cursor: not-allowed; }
+      #engforge-hud .ef-btn-secondary:hover:not(:disabled) { background: rgba(0, 113, 227, 0.06); }
+      #engforge-hud .ef-btn-secondary:active { transform: scale(0.96); }
+      #engforge-hud .ef-btn-secondary:disabled { opacity: 0.38; cursor: not-allowed; }
       #engforge-hud .ef-btn-ghost {
         background: #ffffff;
         color: #6e6e73;
         border: 1px solid rgba(0, 0, 0, 0.12);
         border-radius: 9999px;
-        padding: 7px 12px;
+        padding: 8px 13px;
         font-size: 12px;
+        font-weight: 500;
+        line-height: 1.3;
         cursor: pointer;
         white-space: nowrap;
+        transition: background-color 0.15s ease;
       }
+      #engforge-hud .ef-btn-ghost:hover { background: #f5f5f7; color: #1d1d1f; }
       #engforge-hud .ef-panel {
         background: #f5f5f7;
-        border-radius: 12px;
-        padding: 10px 12px;
+        border-radius: 13px;
+        padding: 9px 12px;
         margin-bottom: 10px;
       }
       #engforge-hud .ef-check-row {
@@ -805,18 +876,29 @@
         align-items: center;
         justify-content: space-between;
         gap: 8px;
-        font-size: 12px;
+        font-size: 12.5px;
         color: #1d1d1f;
-        padding: 4px 0;
+        padding: 5.5px 0;
+        border-bottom: 1px solid rgba(0, 0, 0, 0.05);
         cursor: pointer;
       }
+      #engforge-hud .ef-check-row:first-child { padding-top: 2px; }
+      #engforge-hud .ef-check-row:last-of-type { border-bottom: none; padding-bottom: 2px; }
       #engforge-hud .ef-check-left {
         display: flex;
         align-items: center;
         gap: 7px;
       }
-      #engforge-hud .ef-check-left input { accent-color: #0071e3; }
-      #engforge-hud .ef-check-sub { font-size: 11px; color: #6e6e73; font-variant-numeric: tabular-nums; }
+      #engforge-hud .ef-check-left input { accent-color: #0071e3; margin: 0; }
+      #engforge-hud .ef-check-sub { font-size: 11px; color: #6e6e73; font-variant-numeric: tabular-nums; white-space: nowrap; }
+      #engforge-hud .ef-tip {
+        margin-top: 6px;
+        padding-top: 6px;
+        border-top: 1px solid rgba(0, 0, 0, 0.05);
+        font-size: 11px;
+        line-height: 1.4;
+        color: #6e6e73;
+      }
       #engforge-hud .ef-row {
         display: flex;
         align-items: center;
@@ -824,36 +906,37 @@
         gap: 8px;
         font-size: 12px;
         color: #424245;
-        margin-bottom: 8px;
+        margin-bottom: 7px;
       }
       #engforge-hud .ef-row:last-child { margin-bottom: 0; }
       #engforge-hud select,
       #engforge-hud input[type="number"] {
         font-size: 12px;
+        line-height: 1.3;
         color: #1d1d1f;
         background: #ffffff;
         border: 1px solid rgba(0, 0, 0, 0.12);
         border-radius: 8px;
-        padding: 3px 8px;
+        padding: 4px 8px;
         outline: none;
       }
-      #engforge-hud input[type="number"] { width: 54px; text-align: center; }
+      #engforge-hud input[type="number"] { width: 52px; text-align: center; }
       #engforge-hud .ef-custom-range { display: flex; align-items: center; gap: 4px; }
       #engforge-hud .ef-consent {
         display: flex;
         align-items: flex-start;
         gap: 8px;
-        padding: 9px 10px;
+        padding: 9px 11px;
         margin-bottom: 10px;
         background: #f5f5f7;
-        border-radius: 11px;
-        font-size: 12px;
-        line-height: 1.45;
-        color: #333333;
+        border-radius: 12px;
+        font-size: 11.5px;
+        line-height: 1.48;
+        color: #424245;
         cursor: pointer;
       }
       #engforge-hud .ef-consent input {
-        margin-top: 2px;
+        margin: 2px 0 0;
         accent-color: #0071e3;
         flex-shrink: 0;
       }
@@ -862,26 +945,29 @@
         flex-wrap: wrap;
         gap: 5px;
         margin-bottom: 10px;
-        max-height: 76px;
+        max-height: 74px;
         overflow-y: auto;
       }
       #engforge-hud .ef-pill {
         font-size: 11px;
-        padding: 2px 8px;
+        line-height: 1.3;
+        padding: 3px 9px;
         border-radius: 9999px;
-        background: #f5f5f7;
+        background: rgba(0, 0, 0, 0.05);
         color: #424245;
       }
       #engforge-hud .ef-log {
-        max-height: 136px;
+        max-height: 128px;
         overflow-y: auto;
         background: #f5f5f7;
-        border-radius: 11px;
+        border-radius: 12px;
         padding: 8px 10px;
-        font-size: 12px;
+        margin-bottom: 10px;
+        font-size: 11.5px;
         line-height: 1.48;
         color: #333333;
       }
+      #engforge-hud .ef-log:empty { display: none; }
       #engforge-hud .ef-log-item {
         padding: 3px 0;
         border-bottom: 1px solid rgba(0, 0, 0, 0.05);
@@ -889,15 +975,15 @@
       }
       #engforge-hud .ef-log-item:last-child { border-bottom: none; }
       #engforge-hud .ef-log-ok { color: #1d1d1f; }
-      #engforge-hud .ef-log-fail { color: #7a7a7a; }
+      #engforge-hud .ef-log-fail { color: #86868b; }
       #engforge-hud .ef-foot {
-        margin-top: 10px;
+        margin-top: 2px;
         display: flex;
         justify-content: space-between;
         align-items: center;
         gap: 8px;
-        font-size: 12px;
-        color: #7a7a7a;
+        font-size: 11.5px;
+        color: #86868b;
       }
       #engforge-hud .ef-link {
         color: #0066cc;
@@ -919,7 +1005,7 @@
       hudRoot.id = 'engforge-hud';
       hudRoot.innerHTML = `
         <div class="ef-header" id="ef-drag-handle">
-          <div>
+          <div class="ef-brand-wrap">
             <span class="ef-title">EngForge</span>
             <span class="ef-badge" id="ef-bank-badge"></span>
           </div>
@@ -1014,31 +1100,31 @@
 
   function clickAndFollowInSameTab(clickTarget, timeoutMs = 12000) {
     return new Promise((resolve) => {
-      const origOpen = pageWin.open;
+      const origPageOpen = pageWin.open;
+      const origWinOpen = window.open;
       let done = false;
       const cleanup = () => {
         if (!done) {
           done = true;
-          try { pageWin.open = origOpen; } catch {}
+          try { pageWin.open = origPageOpen; } catch {}
+          try { if (window !== pageWin) window.open = origWinOpen; } catch {}
         }
       };
+      const intercept = function (url) {
+        const targetUrl = url ? new URL(String(url), location.href).href : '';
+        clearTimeout(timer);
+        cleanup();
+        if (targetUrl) {
+          location.href = targetUrl;
+          resolve(targetUrl);
+        } else {
+          resolve(null);
+        }
+        return null;
+      };
       const timer = setTimeout(() => { cleanup(); resolve(null); }, timeoutMs);
-      try {
-        pageWin.open = function (url) {
-          const targetUrl = url ? new URL(String(url), location.href).href : '';
-          clearTimeout(timer);
-          cleanup();
-          if (targetUrl) {
-            location.href = targetUrl;
-            resolve(targetUrl);
-          } else {
-            resolve(null);
-          }
-          return null;
-        };
-      } catch {
-        // ignore
-      }
+      try { pageWin.open = intercept; } catch {}
+      try { if (window !== pageWin) window.open = intercept; } catch {}
       clickTarget.click();
     });
   }
@@ -1496,7 +1582,55 @@
     return false;
   }
 
+  function isElementVisiblyRendered(el) {
+    if (!el || !el.isConnected) return false;
+    try {
+      const st = getComputedStyle(el);
+      if (st.display === 'none' || st.visibility === 'hidden' || parseFloat(st.opacity) === 0) return false;
+      const r = el.getBoundingClientRect();
+      return r.width > 0 && r.height > 0;
+    } catch {
+      return false;
+    }
+  }
+
+  function findExamloopConfirmButton() {
+    // ConfirmDialog (qo) renders "确定" as a <div class="... bg-[#0D0D0D] text-white user-select">确定</div> (NOT a <button>!)
+    const candidates = Array.from(document.querySelectorAll('button, div, span')).filter((el) => {
+      if (el.closest('#engforge-hud')) return false;
+      if (el.children.length > 0) return false;
+      if (!isElementVisiblyRendered(el)) return false;
+      const t = (el.innerText || el.textContent || '').trim();
+      return t === '确定' || t === '确认提交' || t === '立即交卷';
+    });
+    if (!candidates.length) return null;
+    const styledPrimary = candidates.find((el) => {
+      const cls = String(el.className || '');
+      return cls.includes('bg-[#0D0D0D]') || cls.includes('bg-black') || cls.includes('text-white');
+    });
+    return styledPrimary || candidates[candidates.length - 1];
+  }
+
+  async function dismissExamloopLocalRestoreIfPresent() {
+    // Handle optional "本地答案恢复" prompt so ExamPage zt() never throws "请先完成本地答案恢复选择"
+    const bodyTxt = document.body.innerText || '';
+    if (!/本地答案|恢复上次作答|发现本地缓存/.test(bodyTxt)) return false;
+    const btn = Array.from(document.querySelectorAll('button, div, span')).find((el) => {
+      if (el.closest('#engforge-hud') || el.children.length > 0 || !isElementVisiblyRendered(el)) return false;
+      const t = (el.innerText || el.textContent || '').trim();
+      return /使用服务器|放弃本地|不恢复|恢复本地/.test(t);
+    });
+    if (btn) {
+      btn.click();
+      await sleep(500);
+      return true;
+    }
+    return false;
+  }
+
   async function submitExamloopPaper(logFn) {
+    await dismissExamloopLocalRestoreIfPresent();
+
     const syncStart = Date.now();
     while (Date.now() - syncStart < 12000) {
       const txt = document.body.innerText || '';
@@ -1514,33 +1648,26 @@
 
     const dlgStart = Date.now();
     let confirmBtn = null;
-    while (Date.now() - dlgStart < 6000) {
-      const buttons = Array.from(document.querySelectorAll('button')).filter((b) => {
-        if (!b.offsetParent) return false;
-        const t = (b.innerText || '').trim();
-        return t === '确定' || t === '确认提交';
-      });
-      if (buttons.length > 0) {
-        confirmBtn = buttons[buttons.length - 1];
-        break;
-      }
+    while (Date.now() - dlgStart < 7000) {
+      confirmBtn = findExamloopConfirmButton();
+      if (confirmBtn) break;
       await sleep(200);
     }
 
     if (!confirmBtn) return { ok: false, reason: '未检测到交卷确认弹窗' };
 
     const p = getRunningPipeline('homework');
-    if (p) savePipeline({ ...p, homework: { ...p.homework, phase: 'submitting' } });
+    if (p) savePipeline({ ...p, homework: { ...p.homework, phase: 'submitting', submittedAt: Date.now() } });
 
     await sleep(450);
-    logFn('已确认交卷，等待服务端确认…', true);
+    logFn('已点击弹窗「确定」，等待服务端确认交卷…', true);
     confirmBtn.click();
 
     const subStart = Date.now();
-    while (Date.now() - subStart < 18000) {
+    while (Date.now() - subStart < 20000) {
       if (isExamloopReviewMode()) return { ok: true };
       const bodyTxt = document.body.innerText || '';
-      if (bodyTxt.includes('试卷已提交') || bodyTxt.includes('提交成功')) return { ok: true };
+      if (bodyTxt.includes('试卷已提交') || bodyTxt.includes('提交成功') || bodyTxt.includes('交卷成功')) return { ok: true };
       await sleep(350);
     }
     return { ok: false, reason: '交卷响应超时，请核对页面状态' };
@@ -1554,29 +1681,29 @@
     const prefs = getPrefs();
 
     const ui = mountHud(
-      pipe ? getStageBadgeText(pipe) : '加载题库中…',
+      pipe ? getStageBadgeText(pipe) : '同步中…',
       `
-        <div class="ef-status" id="ef-status">正在初始化静态题库…</div>
+        <div class="ef-status" id="ef-status">正在加载静态题库…</div>
         <div class="ef-meta">
           <span id="ef-progress-text">进度 0 / 0</span>
           <span id="ef-hit-text">命中 0</span>
         </div>
         <div class="ef-progress-track"><div class="ef-progress-bar" id="ef-progress-bar"></div></div>
         <div class="ef-actions">
-          <button class="ef-btn-primary" id="ef-start-btn" type="button" disabled>${pipe ? '暂停并保存断点' : '开始自动答题'}</button>
+          <button class="ef-btn-primary" id="ef-start-btn" type="button" disabled>${pipe ? '暂停托管' : '开始自动答题'}</button>
           <button class="ef-btn-secondary" id="ef-one-btn" type="button" disabled>答当前题</button>
         </div>
-        <div class="ef-panel">
+        <div class="ef-panel" id="ef-delay-panel" style="${pipe ? 'display:none' : ''}">
           <div class="ef-row">
-            <span>作答节奏（随机拟真）</span>
+            <span>作答间隔</span>
             <select id="ef-delay-select">
-              <option value="fast" ${prefs.hwPreset === 'fast' ? 'selected' : ''}>0.6–1.2 秒（快速）</option>
-              <option value="human" ${prefs.hwPreset === 'human' ? 'selected' : ''}>1.5–3.5 秒（拟真）</option>
-              <option value="safe" ${prefs.hwPreset === 'safe' ? 'selected' : ''}>3.0–6.0 秒（稳妥）</option>
+              <option value="fast" ${prefs.hwPreset === 'fast' ? 'selected' : ''}>快速（0.6–1.2s）</option>
+              <option value="human" ${prefs.hwPreset === 'human' ? 'selected' : ''}>拟真（1.5–3.5s · 推荐）</option>
+              <option value="safe" ${prefs.hwPreset === 'safe' ? 'selected' : ''}>稳妥（3.0–6.0s）</option>
             </select>
           </div>
         </div>
-        <div class="ef-log" id="ef-log"><div class="ef-log-item">等待操作…</div></div>
+        <div class="ef-log" id="ef-log"></div>
         <div class="ef-foot">
           <a class="ef-link" id="ef-refresh-btn">刷新题库</a>
           <a class="ef-link" href="${HOMEPAGE_URL}" target="_blank" rel="noopener">EngForge v${VERSION} ↗</a>
@@ -1614,13 +1741,14 @@
 
       running = true;
       stopRequested = false;
-      startBtn.textContent = isBatchMode ? '暂停并保存断点' : '暂停答题';
+      startBtn.textContent = isBatchMode ? '暂停托管' : '暂停';
       startBtn.classList.add('ef-danger');
       startBtn.disabled = false;
       oneBtn.disabled = true;
       logBox.innerHTML = '';
 
       const [minMs, maxMs] = getDelayBounds();
+      await dismissExamloopLocalRestoreIfPresent();
       const sheetBtns = getExamloopSheetButtons();
       const total = sheetBtns.length;
       let done = 0;
@@ -1662,7 +1790,7 @@
               appendHudLog(logBox, `✕ 第 ${i + 1} 题：${res.reason}`, false);
             }
             updateProgress();
-            statusEl.textContent = `${isBatchMode ? '【连刷】' : ''}正在作答：第 ${done} / ${total} 题…`;
+            statusEl.textContent = `正在作答 · 第 ${done} / ${total} 题`;
 
             if (i < sheetBtns.length - 1 && !stopRequested) {
               await sleep(randomHumanDelay(minMs, maxMs, (curDom?.titleText || '').length, res.blanks || 1));
@@ -1733,12 +1861,12 @@
         }
 
         if (!activePipe.config.hwAutoSubmit) {
-          statusEl.textContent = `【连刷暂停】本卷 ${hits}/${done} 题已全部命中，等待你核对提交；提交返回任务页后可继续。`;
-          appendHudLog(logBox, `✓ 本卷 ${hits}/${done} 题 100% 命中（手动交卷模式）`, true);
+          statusEl.textContent = `已全部命中（${hits}/${done}），请核对后手动交卷；返回任务页后可继续。`;
+          appendHudLog(logBox, `✓ 本卷 ${hits}/${done} 题全部命中（待人工核对）`, true);
           return { ok: true, manualSubmit: true };
         }
 
-        statusEl.textContent = `【连刷】${hits}/${done} 题 100% 命中，正在自动提交…`;
+        statusEl.textContent = `${hits}/${done} 题全部命中，正在自动交卷…`;
         const sub = await submitExamloopPaper((msg, ok) => appendHudLog(logBox, msg, ok));
         if (!sub.ok) {
           statusEl.textContent = `自动交卷未确认：${sub.reason}，已暂停并保存断点请手动核对。`;
@@ -1797,7 +1925,7 @@
           if (curPipe && (curPipe.homework.phase === 'submitting' || curPipe.homework.phase === 'returning')) {
             const completedTasks = Array.from(new Set([...(curPipe.homework.completedTasks || []), curPipe.homework.currentTask || '当前测验']));
             savePipeline({ ...curPipe, homework: { ...curPipe.homework, phase: 'returning', completedTasks } });
-            startBtn.textContent = '暂停并保存断点';
+            startBtn.textContent = '暂停托管';
             startBtn.classList.add('ef-danger');
             startBtn.disabled = false;
             const restSec = Math.round(randomHumanDelay((curPipe.config.hwRestMinSec || 5) * 1000, (curPipe.config.hwRestMaxSec || 10) * 1000) / 1000);
@@ -1814,13 +1942,13 @@
         }
 
         if (curPipe) {
-          const taskName = curPipe.homework.currentTask || '当前测验';
-          statusEl.textContent = `【全自动连刷】已进入「${taskName}」，即将自动作答…`;
-          appendHudLog(logBox, `已载入 ${res.count} 题静态题库，准备连刷「${taskName}」`, true);
+          const taskName = (curPipe.homework.currentTask || '当前测验').replace(/^作业任务/, '');
+          statusEl.textContent = `已进入「${taskName}」，即将自动作答…`;
+          appendHudLog(logBox, `静态题库就绪（${res.count} 题）· 开始作答「${taskName}」`, true);
           await sleep(900);
           if (getRunningPipeline('homework')) await runWholePaper(true);
         } else {
-          statusEl.textContent = `题库已就绪（共 ${res.count} 题），点击下方按钮开始自动答题。`;
+          statusEl.textContent = `题库已就绪（共 ${res.count} 题），点击下方开始作答。`;
           startBtn.disabled = false;
           oneBtn.disabled = false;
         }
@@ -1885,6 +2013,32 @@
     return list;
   }
 
+  async function waitForHomeworkCardsLoaded(timeoutMs = 8000) {
+    const start = Date.now();
+    let emptyTicks = 0;
+    while (Date.now() - start < timeoutMs) {
+      const cards = document.querySelectorAll('.homework-test-content-item');
+      if (cards.length > 0) {
+        await sleep(300);
+        return true;
+      }
+      const container = document.querySelector('.homework-test-content, .homework-test');
+      const txt = (container?.innerText || '').trim();
+      const hasEmptyState = Boolean(
+        document.querySelector('.homework-test-content .el-empty, .homework-test .empty-box, .homework-test .no-data') ||
+        /暂无(?:作业|任务|数据|内容)/.test(txt)
+      );
+      if (hasEmptyState) {
+        emptyTicks++;
+        if (emptyTicks >= 3) return false;
+      } else {
+        emptyTicks = 0;
+      }
+      await sleep(300);
+    }
+    return document.querySelectorAll('.homework-test-content-item').length > 0;
+  }
+
   async function ensureUnfinishedHomeworkTab() {
     const hwCat = Array.from(document.querySelectorAll('.task-name')).find((el) => el.innerText.trim() === '作业');
     if (hwCat) {
@@ -1897,8 +2051,9 @@
     const unfinTab = Array.from(document.querySelectorAll('.status .name')).find((el) => el.innerText.trim() === '未完成');
     if (unfinTab && !unfinTab.classList.contains('active')) {
       unfinTab.click();
-      await sleep(1000);
+      await sleep(700);
     }
+    await waitForHomeworkCardsLoaded(8000);
   }
 
   async function initTaskAndExamPage(token) {
@@ -1936,23 +2091,23 @@
     const hasPausedCheckpoint = pipe && pipe.status === 'paused' && (!pipe.courseId || pipe.courseId === ctx.courseId);
 
     const ui = mountHud(
-      unfinished.length > 0 ? `待完成 ${unfinished.length} 项` : '全部已完成',
+      unfinished.length > 0 ? `待完成 ${unfinished.length} 项` : '已全完成',
       `
         <div id="ef-hw-resume-slot"></div>
         <div class="ef-status" id="ef-hw-status"></div>
         <div class="ef-pill-list" id="ef-hw-pills"></div>
-        <div class="ef-panel">
+        <div class="ef-panel" id="ef-hw-cfg-panel">
           <div class="ef-row">
-            <span>答题节奏</span>
+            <span>单题间隔</span>
             <select id="ef-hw-preset">
               <option value="fast" ${prefs.hwPreset === 'fast' ? 'selected' : ''}>快速（0.6–1.2s）</option>
               <option value="human" ${prefs.hwPreset === 'human' ? 'selected' : ''}>拟真（1.5–3.5s · 推荐）</option>
               <option value="safe" ${prefs.hwPreset === 'safe' ? 'selected' : ''}>稳妥（3.0–6.0s）</option>
-              <option value="custom" ${prefs.hwPreset === 'custom' ? 'selected' : ''}>自定义区间</option>
+              <option value="custom" ${prefs.hwPreset === 'custom' ? 'selected' : ''}>自定义</option>
             </select>
           </div>
           <div class="ef-row" id="ef-hw-custom-row" style="${prefs.hwPreset === 'custom' ? '' : 'display:none'}">
-            <span>单题间隔（秒）</span>
+            <span>间隔区间（秒）</span>
             <div class="ef-custom-range">
               <input type="number" id="ef-hw-min" min="0.4" max="30" step="0.2" value="${prefs.hwMinSec}" />
               <span>~</span>
@@ -1960,32 +2115,32 @@
             </div>
           </div>
           <div class="ef-row">
-            <span>测验间休息</span>
+            <span>卷间间隔</span>
             <select id="ef-hw-rest">
               <option value="3-6" ${prefs.hwRestMinSec === 3 ? 'selected' : ''}>3–6 秒</option>
-              <option value="5-10" ${prefs.hwRestMinSec === 5 ? 'selected' : ''}>5–10 秒（推荐）</option>
+              <option value="5-10" ${prefs.hwRestMinSec === 5 ? 'selected' : ''}>5–10 秒 · 推荐</option>
               <option value="10-18" ${prefs.hwRestMinSec === 10 ? 'selected' : ''}>10–18 秒</option>
             </select>
           </div>
           <div class="ef-row">
-            <span>交卷策略</span>
+            <span>交卷方式</span>
             <select id="ef-hw-submit-mode">
-              <option value="auto" ${prefs.hwAutoSubmit ? 'selected' : ''}>满分校验后自动交卷</option>
-              <option value="manual" ${!prefs.hwAutoSubmit ? 'selected' : ''}>作答后暂停待我核对</option>
+              <option value="auto" ${prefs.hwAutoSubmit ? 'selected' : ''}>满分自动交卷</option>
+              <option value="manual" ${!prefs.hwAutoSubmit ? 'selected' : ''}>答完暂停核对</option>
             </select>
           </div>
         </div>
         <label class="ef-consent" id="ef-hw-consent-wrap">
           <input type="checkbox" id="ef-hw-consent" />
-          <span>我已知情并同意：在确认本卷 100% 命中题库且全部作答后自动提交，并按设定节奏连续完成剩余测验。</span>
+          <span>确认在 100% 命中且进度 100% 时自动交卷，并连续完成剩余作业。</span>
         </label>
         <div class="ef-actions">
           <button class="ef-btn-primary" id="ef-hw-start" type="button"></button>
-          <button class="ef-btn-secondary" id="ef-hw-rescan" type="button">刷新列表</button>
+          <button class="ef-btn-secondary" id="ef-hw-rescan" type="button">刷新</button>
         </div>
-        <div class="ef-log" id="ef-hw-log"><div class="ef-log-item">等待操作…</div></div>
+        <div class="ef-log" id="ef-hw-log"></div>
         <div class="ef-foot">
-          ${ksUrl ? `<a class="ef-link" href="${ksUrl}">← 课程学习与一键托管</a>` : '<span>动态识别剩余测验</span>'}
+          ${ksUrl ? `<a class="ef-link" href="${ksUrl}">← 返回一键托管</a>` : '<span>动态识别剩余作业</span>'}
           <a class="ef-link" href="${HOMEPAGE_URL}" target="_blank" rel="noopener">EngForge v${VERSION} ↗</a>
         </div>
       `
@@ -2030,16 +2185,7 @@
         resumeSlot.innerHTML = '';
         return;
       }
-      resumeSlot.innerHTML = `
-        <div class="ef-resume-card">
-          <div class="ef-resume-title">断点续做 · 上次托管尚未完成</div>
-          <div class="ef-resume-desc">${escapeHtml(describeCheckpointSummary(p))}${p.pauseMessage ? `<br>${escapeHtml(p.pauseMessage)}` : ''}</div>
-          <div class="ef-actions" style="margin-bottom:0">
-            <button class="ef-btn-primary" id="ef-hw-resume-btn" type="button">继续断点托管</button>
-            <button class="ef-btn-ghost" id="ef-hw-discard-btn" type="button">放弃断点</button>
-          </div>
-        </div>
-      `;
+      resumeSlot.innerHTML = buildResumeCardHtml(p, 'ef-hw-resume-btn', 'ef-hw-discard-btn');
       ui.q('#ef-hw-resume-btn')?.addEventListener('click', async () => {
         const latest = getPipeline();
         if (!latest) return;
@@ -2070,14 +2216,16 @@
 
       const needConsent = submitModeSel.value === 'auto';
       consentWrap.style.display = needConsent && !active ? 'flex' : 'none';
+      const hwCfgPanel = ui.q('#ef-hw-cfg-panel');
+      if (hwCfgPanel) hwCfgPanel.style.display = active ? 'none' : 'block';
 
       if (active) {
-        startBtn.textContent = '暂停并保存断点';
+        startBtn.textContent = '暂停托管';
         startBtn.classList.add('ef-danger');
         startBtn.disabled = false;
       } else {
         startBtn.classList.remove('ef-danger');
-        startBtn.textContent = unfinished.length ? `开始章节测验连刷（${unfinished.length} 项）` : '暂无剩余测验';
+        startBtn.textContent = unfinished.length ? `自动连刷剩余 ${unfinished.length} 项` : '暂无剩余作业';
         startBtn.disabled = unfinished.length === 0 || (needConsent && !consentBox.checked);
       }
       renderResumeCard();
@@ -2124,12 +2272,21 @@
         ...curPipe,
         homework: { ...hw, returnUrl: location.href, currentTask: next.title, phase: 'opening_detail' }
       });
-      statusEl.textContent = `【${getStageBadgeText(curPipe)}】已完成 ${(hw.completedTasks || []).length} 项，正在进入「${next.title}」…`;
+      statusEl.textContent = `已完成 ${(hw.completedTasks || []).length} 项，正在进入「${next.title.replace(/^作业任务/, '')}」…`;
       appendHudLog(logBox, `→ 进入测验：${next.title}`, true);
       refreshUi();
 
-      const opened = await clickAndFollowInSameTab(next.card, 12000);
+      const clickEl = next.btn || next.card;
+      const opened = await clickAndFollowInSameTab(clickEl, 12000);
       if (!opened && token === currentRouteToken && !location.pathname.includes('/testDetail/')) {
+        // If another tab already took over (phase moved past opening_detail), yield cleanly instead of colliding
+        const latestAfter = getPipeline();
+        const phaseNow = latestAfter?.homework?.phase;
+        if (latestAfter?.status === 'running' && (phaseNow === 'answering' || phaseNow === 'submitting')) {
+          statusEl.textContent = `已在新标签页继续作答「${next.title}」，本页保持待命。`;
+          appendHudLog(logBox, `→ 已在新标签页接管「${next.title}」`, true);
+          return;
+        }
         appendHudLog(logBox, `✕ 未能自动打开「${next.title}」，已暂停并保存断点`, false);
         pausePipeline('error', `未能自动打开测验「${next.title}」`);
         refreshUi();
@@ -2202,16 +2359,16 @@
         const okWait = await countdownWithCancel(
           restSec,
           () => cancelled || token !== currentRouteToken || !getRunningPipeline('homework'),
-          (left) => { statusEl.textContent = `【${getStageBadgeText(activePipe)}】剩余 ${unfinished.length} 项，${left} 秒后进入下一项…`; }
+          (left) => { statusEl.textContent = `剩余 ${unfinished.length} 项作业，${left} 秒后进入下一项…`; }
         );
         if (okWait) await openNextHomework();
       }
     } else if (!hasPausedCheckpoint) {
       statusEl.textContent = unfinished.length
-        ? `检测到 ${unfinished.length} 项待完成章节测验。配置节奏并同意后即可全自动连刷，支持随时暂停与断点续做。`
-        : '所有章节测验均已完成！';
+        ? `已识别剩余 ${unfinished.length} 项未完成作业，按当前进度续做。`
+        : '所有章节测验均已完成。';
     } else {
-      statusEl.textContent = '上方检测到未完成的托管断点，可直接继续，或在下方重新配置。';
+      statusEl.textContent = '可点击上方「继续托管」，或在下方重新配置。';
     }
   }
 
@@ -2228,9 +2385,13 @@
     const ui = mountHud(
       getStageBadgeText(pipe),
       `
-        <div class="ef-status" id="ef-td-status">正在检测测验详情页…</div>
+        <div class="ef-status" id="ef-td-status">正在读取测验状态…</div>
         <div class="ef-actions">
-          <button class="ef-btn-primary ef-danger" id="ef-td-stop" type="button">暂停并保存断点</button>
+          <button class="ef-btn-primary ef-danger" id="ef-td-stop" type="button">暂停托管</button>
+        </div>
+        <div class="ef-foot">
+          <span>暂停后自动保留断点</span>
+          <a class="ef-link" href="${HOMEPAGE_URL}" target="_blank" rel="noopener">v${VERSION} ↗</a>
         </div>
       `
     );
@@ -2241,14 +2402,34 @@
       statusEl.textContent = '已暂停并保存断点。';
     });
 
-    const btn = await waitForSelector('.info-btn', 12000);
+    // Wait until testDetail's openExamDetail API hydrates either a real action button or submitted/review state
+    const hydrateStart = Date.now();
+    let btn = null;
+    let btnText = '';
+    let hasSubmittedBadge = false;
+    while (Date.now() - hydrateStart < 14000) {
+      if (cancelled || token !== currentRouteToken || !getRunningPipeline('homework')) return;
+      btn = document.querySelector('.info-btn');
+      btnText = (btn?.innerText || '').trim();
+      const bodyTxt = document.body.innerText || '';
+      hasSubmittedBadge = Boolean(
+        document.querySelector('.status-submited, .status-submited-text, .item-view, .info-score-num') ||
+        /查看解析|查看提交详情|查看报告|查看成绩|已提交|申请重做中/.test(bodyTxt)
+      );
+      if (btnText || hasSubmittedBadge) break;
+      await sleep(250);
+    }
+    if (cancelled || token !== currentRouteToken || !getRunningPipeline('homework')) return;
+    await sleep(350);
     if (cancelled || token !== currentRouteToken || !getRunningPipeline('homework')) return;
 
-    const btnText = (btn?.innerText || '').trim();
+    btn = document.querySelector('.info-btn');
+    btnText = (btn?.innerText || '').trim();
     const hw = pipe.homework || {};
-    const isCompleted = !btn || /查看解析|查看报告|查看成绩/.test(btnText) || hw.phase === 'submitting' || hw.phase === 'returning';
+    const isActionBtn = /开始|继续|去答题|进入/.test(btnText);
+    const isServerCompleted = /查看解析|查看提交详情|查看报告|查看成绩/.test(btnText) || (!isActionBtn && hasSubmittedBadge);
 
-    if (isCompleted) {
+    if (isServerCompleted || hw.phase === 'returning') {
       const completedTasks = Array.from(new Set([...(hw.completedTasks || []), hw.currentTask || '当前测验']));
       savePipeline({ ...pipe, homework: { ...hw, phase: 'returning', completedTasks } });
       const restSec = Math.round(randomHumanDelay((pipe.config.hwRestMinSec || 5) * 1000, (pipe.config.hwRestMaxSec || 10) * 1000) / 1000);
@@ -2261,15 +2442,35 @@
       return;
     }
 
-    if (/开始|继续|去答题|进入/.test(btnText)) {
+    // Prevent ping-pong bounce if examloop returned here without actually completing submission
+    if (hw.phase === 'submitting' && isActionBtn) {
+      const msg = `「${hw.currentTask || '当前测验'}」返回详情页后仍显示「${btnText}」，已自动暂停防止反复跳转，请核对交卷状态。`;
+      statusEl.textContent = msg;
+      pausePipeline('error', msg);
+      return;
+    }
+
+    if (isActionBtn && btn) {
       statusEl.textContent = `即将进入「${hw.currentTask || '当前测验'}」作答页…`;
-      await sleep(1000);
+      await sleep(900);
       if (cancelled || token !== currentRouteToken || !getRunningPipeline('homework')) return;
       savePipeline({ ...pipe, homework: { ...hw, phase: 'answering' } });
       btn.click();
+
+      // Watch for openExam navigation; if still stuck on testDetail after 12s, pause cleanly with reason
+      const navStart = Date.now();
+      while (Date.now() - navStart < 12000) {
+        if (cancelled || token !== currentRouteToken) return;
+        await sleep(400);
+      }
+      if (token === currentRouteToken && location.pathname.startsWith('/testDetail/')) {
+        const msg = `点击「${btnText}」后未跳转至答题页，已暂停并保存断点，请检查网络或手动点一次按钮。`;
+        statusEl.textContent = msg;
+        pausePipeline('error', msg);
+      }
     } else {
-      statusEl.textContent = `未知按钮状态「${btnText}」，已暂停并保存断点。`;
-      pausePipeline('error', `测验详情页出现未知按钮「${btnText}」`);
+      statusEl.textContent = `未知详情页状态「${btnText || '无操作按钮'}」，已暂停并保存断点。`;
+      pausePipeline('error', `测验详情页出现未知状态「${btnText || '无操作按钮'}」`);
     }
   }
 
@@ -2309,49 +2510,50 @@
 
     const teUrl = buildTaskAndExamUrl(ctx);
     const ui = mountHud(
-      '一键全自动托管',
+      '就绪',
       `
         <div id="ef-ks-resume-slot"></div>
         <div class="ef-status" id="ef-ks-status"></div>
         <div class="ef-meta">
           <span id="ef-ks-counts"></span>
-          <span id="ef-ks-sub-meta">断点续做已开启</span>
+          <span id="ef-ks-sub-meta">随时可暂停</span>
         </div>
         <div class="ef-progress-track"><div class="ef-progress-bar" id="ef-ks-bar"></div></div>
         <div class="ef-panel" id="ef-ks-stage-panel">
           <label class="ef-check-row">
             <span class="ef-check-left">
               <input type="checkbox" id="ef-st-study" ${prefs.stageStudy ? 'checked' : ''} />
-              <span>1. 自动刷必学课（补齐学习进度）</span>
+              <span>1. 自动刷课</span>
             </span>
             <span class="ef-check-sub" id="ef-st-study-cnt"></span>
           </label>
           <label class="ef-check-row">
             <span class="ef-check-left">
-              <input type="checkbox" id="ef-st-mastery" ${prefs.stageMastery ? 'checked' : ''} />
-              <span>2. 知识点小测验（拉满掌握度）</span>
+              <input type="checkbox" id="ef-st-homework" ${prefs.stageHomework ? 'checked' : ''} />
+              <span>2. 章节测验</span>
             </span>
-            <span class="ef-check-sub" id="ef-st-mastery-cnt"></span>
+            <span class="ef-check-sub">满分连刷</span>
           </label>
           <label class="ef-check-row">
             <span class="ef-check-left">
-              <input type="checkbox" id="ef-st-homework" ${prefs.stageHomework ? 'checked' : ''} />
-              <span>3. 章节测验（跳转任务页满分连刷）</span>
+              <input type="checkbox" id="ef-st-mastery" ${prefs.stageMastery ? 'checked' : ''} />
+              <span>3. 掌握度小测</span>
             </span>
-            <span class="ef-check-sub">动态识别</span>
+            <span class="ef-check-sub" id="ef-st-mastery-cnt"></span>
           </label>
+          <div class="ef-tip">先做章节测验可顺带拉满多数知识点掌握度，更省时。</div>
         </div>
         <div class="ef-panel" id="ef-ks-cfg-panel">
           <div class="ef-row" id="ef-row-speed">
-            <span>视频倍速（静音）</span>
+            <span>视频倍速</span>
             <select id="ef-ks-speed">
               <option value="1" ${prefs.videoSpeed === 1 ? 'selected' : ''}>1.0x 原速</option>
               <option value="1.25" ${prefs.videoSpeed === 1.25 ? 'selected' : ''}>1.25x 轻快</option>
-              <option value="1.5" ${prefs.videoSpeed === 1.5 ? 'selected' : ''}>1.5x 官方推荐</option>
+              <option value="1.5" ${prefs.videoSpeed === 1.5 ? 'selected' : ''}>1.5x · 推荐</option>
             </select>
           </div>
           <div class="ef-row" id="ef-row-preset">
-            <span>答题拟真节奏</span>
+            <span>作答间隔</span>
             <select id="ef-ks-preset">
               <option value="fast" ${prefs.masteryPreset === 'fast' ? 'selected' : ''}>快速（0.5–1.2s）</option>
               <option value="human" ${prefs.masteryPreset === 'human' ? 'selected' : ''}>拟真（1.0–3.5s · 推荐）</option>
@@ -2359,23 +2561,23 @@
             </select>
           </div>
           <div class="ef-row" id="ef-row-hw-submit">
-            <span>章节交卷策略</span>
+            <span>章节交卷</span>
             <select id="ef-ks-hw-submit">
-              <option value="auto" ${prefs.hwAutoSubmit ? 'selected' : ''}>满分安全阀后自动交卷</option>
-              <option value="manual" ${!prefs.hwAutoSubmit ? 'selected' : ''}>作答后暂停待我核对</option>
+              <option value="auto" ${prefs.hwAutoSubmit ? 'selected' : ''}>满分自动交卷</option>
+              <option value="manual" ${!prefs.hwAutoSubmit ? 'selected' : ''}>答完暂停核对</option>
             </select>
           </div>
         </div>
         <label class="ef-consent" id="ef-ks-consent-wrap">
           <input type="checkbox" id="ef-ks-consent" />
-          <span>我已知情并同意：按已勾选阶段与拟真节奏自动完成必学资源学习、掌握度小测验及章节测验（遇验证码或未命中将自动暂停并保存断点）。</span>
+          <span>确认按已选阶段自动执行；章节测验仅在确认 100% 命中时自动交卷，遇验证自动暂停。</span>
         </label>
         <div class="ef-actions">
           <button class="ef-btn-primary" id="ef-ks-start" type="button"></button>
         </div>
-        <div class="ef-log" id="ef-ks-log"><div class="ef-log-item">等待操作…</div></div>
+        <div class="ef-log" id="ef-ks-log"></div>
         <div class="ef-foot">
-          ${teUrl ? `<a class="ef-link" href="${teUrl}">章节测验列表 →</a>` : '<span>全课 1,071 题静态直连</span>'}
+          ${teUrl ? `<a class="ef-link" href="${teUrl}">章节测验页 →</a>` : '<span>全课 1,071 题直连</span>'}
           <a class="ef-link" href="${HOMEPAGE_URL}" target="_blank" rel="noopener">EngForge v${VERSION} ↗</a>
         </div>
       `
@@ -2406,10 +2608,11 @@
     let cancelled = false;
 
     const readSelectedStagesAndConfig = () => {
+      // Optimal order: study -> homework (raises 54 nodes to 96-98% mastery for free!) -> remaining mastery quizzes
       const stages = [];
       if (ckStudy.checked) stages.push('study');
-      if (ckMastery.checked) stages.push('mastery');
       if (ckHomework.checked) stages.push('homework');
+      if (ckMastery.checked) stages.push('mastery');
 
       const videoSpeed = parseFloat(speedSel.value) || 1.5;
       const preset = presetSel.value;
@@ -2456,16 +2659,7 @@
         resumeSlot.innerHTML = '';
         return;
       }
-      resumeSlot.innerHTML = `
-        <div class="ef-resume-card">
-          <div class="ef-resume-title">断点续做 · 检测到未完成的托管进度</div>
-          <div class="ef-resume-desc">${escapeHtml(describeCheckpointSummary(p))}${p.pauseMessage ? `<br>${escapeHtml(p.pauseMessage)}` : ''}</div>
-          <div class="ef-actions" style="margin-bottom:0">
-            <button class="ef-btn-primary" id="ef-ks-resume-btn" type="button">继续断点托管</button>
-            <button class="ef-btn-ghost" id="ef-ks-discard-btn" type="button">放弃断点</button>
-          </div>
-        </div>
-      `;
+      resumeSlot.innerHTML = buildResumeCardHtml(p, 'ef-ks-resume-btn', 'ef-ks-discard-btn');
       ui.q('#ef-ks-resume-btn')?.addEventListener('click', async () => {
         const latest = getPipeline();
         if (!latest) return;
@@ -2486,9 +2680,9 @@
       const active = getRunningPipeline();
       const snap = getCourseSnapshot(active);
 
-      studyCntEl.textContent = snap.pendingStudy.length ? `剩 ${snap.pendingStudy.length} 节` : '已满';
-      masteryCntEl.textContent = snap.pendingMastery.length ? `剩 ${snap.pendingMastery.length} 节` : '已满';
-      countsEl.textContent = `刷课 ${snap.doneStudy.length}/${snap.totalNodes} · 掌握度 ${snap.doneMastery.length}/${snap.testable.length}`;
+      studyCntEl.textContent = snap.pendingStudy.length ? `待学 ${snap.pendingStudy.length} 节` : '已 100%';
+      masteryCntEl.textContent = snap.pendingMastery.length ? `待测 ${snap.pendingMastery.length} 节` : '已满';
+      countsEl.textContent = `必学 ${snap.doneStudy.length}/${snap.totalNodes} · 掌握度 ${snap.doneMastery.length}/${snap.testable.length}`;
 
       const totalWork = snap.totalNodes + snap.testable.length;
       const totalDone = snap.doneStudy.length + snap.doneMastery.length;
@@ -2506,18 +2700,21 @@
 
       if (active) {
         ui.badge.textContent = getStageBadgeText(active);
-        startBtn.textContent = '暂停并保存断点';
+        startBtn.textContent = '暂停托管';
         startBtn.classList.add('ef-danger');
         startBtn.disabled = false;
       } else {
-        ui.badge.textContent = (snap.pendingStudy.length + snap.pendingMastery.length) > 0
-          ? `待完成 ${snap.pendingStudy.length + snap.pendingMastery.length} 项`
-          : '课程进度已满';
+        const pausedNow = getPipeline()?.status === 'paused';
+        ui.badge.textContent = pausedNow
+          ? '已暂停'
+          : (snap.pendingStudy.length + snap.pendingMastery.length) > 0
+            ? '可托管'
+            : '已达标';
         startBtn.classList.remove('ef-danger');
         startBtn.textContent = selectedCount > 1
           ? `一键全自动托管（${selectedCount} 阶段）`
           : selectedCount === 1
-            ? `开始${ckStudy.checked ? '自动刷课' : ckMastery.checked ? '刷满掌握度' : '章节测验连刷'}`
+            ? `开始${ckStudy.checked ? '自动刷课' : ckHomework.checked ? '章节测验连刷' : '掌握度小测'}`
             : '请至少勾选 1 个阶段';
         startBtn.disabled = selectedCount === 0 || !consentBox.checked;
       }
@@ -2582,7 +2779,7 @@
           }
         });
 
-        statusEl.textContent = `【${getStageBadgeText(curPipe)}】剩余 ${pending.length} 节，正在进入「${next.title}」（当前 ${next.studyPct}%）…`;
+        statusEl.textContent = `待学 ${pending.length} 节，正在进入「${next.title}」（当前 ${next.studyPct}%）…`;
         appendHudLog(logBox, `→ 进入刷课节点：${next.title}（${next.studyPct}%）`, true);
         refreshUi();
 
@@ -2626,7 +2823,7 @@
             currentNode: { title: next.title, attempts: 0, lastMastery: next.mastery, lastAttemptPerfect: false, phase: 'entering_learn' }
           }
         });
-        statusEl.textContent = `【${getStageBadgeText(curPipe)}】剩余 ${pending.length} 节，正在进入「${next.title}」（当前 ${next.mastery}%）…`;
+        statusEl.textContent = `待测 ${pending.length} 节，正在进入「${next.title}」（当前 ${next.mastery}%）…`;
         appendHudLog(logBox, `→ 进入掌握度测验：${next.title}（${next.mastery}%）`, true);
         refreshUi();
 
@@ -2643,7 +2840,7 @@
           classId: ctx.classId || curPipe.classId,
           mapUid: ctx.mapUid || curPipe.mapUid
         });
-        statusEl.textContent = `【${getStageBadgeText(curPipe)}】正在前往章节测验任务页…`;
+        statusEl.textContent = '正在前往章节测验任务页…';
         appendHudLog(logBox, '→ 跳转至章节测验列表页继续全自动连刷', true);
         await sleep(900);
         if (!cancelled && token === currentRouteToken && targetTe) location.href = targetTe;
@@ -2705,7 +2902,7 @@
       const okWait = await countdownWithCancel(
         waitSec,
         () => cancelled || token !== currentRouteToken || !getRunningPipeline(),
-        (left) => { statusEl.textContent = `【${getStageBadgeText(activePipe)}】${left} 秒后继续执行…`; }
+        (left) => { statusEl.textContent = `${getStageBadgeText(activePipe)} · ${left} 秒后继续…`; }
       );
       if (okWait) {
         const freshPipe = getRunningPipeline();
@@ -2715,11 +2912,11 @@
       const snap = getCourseSnapshot();
       const paused = getPipeline();
       if (paused && paused.status === 'paused') {
-        statusEl.textContent = '上方检测到未完成的托管断点，点击「继续断点托管」即可无缝续跑。';
+        statusEl.textContent = '可点击上方「继续托管」，或在下方重新选择阶段。';
       } else {
         statusEl.textContent = (snap.pendingStudy.length || snap.pendingMastery.length)
-          ? `检测到 ${snap.pendingStudy.length} 节待刷必学课、${snap.pendingMastery.length} 节待满掌握度。勾选阶段即可一键托管。`
-          : '所有知识点必学进度与掌握度均已拉满！可勾选「章节测验」继续完成剩余作业。';
+          ? '自动完成未学完的必学课、章节作业与掌握度小测。'
+          : '所有知识点必学进度与掌握度均已达标，可继续完成剩余章节测验。';
       }
     }
   }
@@ -2766,17 +2963,17 @@
         `
           <div class="ef-status" id="ef-lp-status">正在扫描「${escapeHtml(nodeTitle)}」必学资源…</div>
           <div class="ef-meta">
-            <span id="ef-lp-meta">已完成 ${doneNodesCount} 节 · 队列剩 ${remainingQueue.length} 节</span>
+            <span id="ef-lp-meta">已完成 ${doneNodesCount} 节 · 剩 ${remainingQueue.length} 节</span>
             <span>${pipe.config.videoSpeed || 1.5}x 静音</span>
           </div>
           <div class="ef-progress-track"><div class="ef-progress-bar" id="ef-lp-bar"></div></div>
           <div class="ef-actions">
-            <button class="ef-btn-primary ef-danger" id="ef-lp-pause" type="button">暂停并保存断点</button>
+            <button class="ef-btn-primary ef-danger" id="ef-lp-pause" type="button">暂停托管</button>
           </div>
-          <div class="ef-log" id="ef-lp-log"><div class="ef-log-item">准备开始自动刷必学课…</div></div>
+          <div class="ef-log" id="ef-lp-log"></div>
           <div class="ef-foot">
-            <span>仅刷必学资源 · 跳过选学</span>
-            <a class="ef-link" href="${HOMEPAGE_URL}" target="_blank" rel="noopener">EngForge v${VERSION} ↗</a>
+            <span>仅刷必学资源 · 暂停自动存断点</span>
+            <a class="ef-link" href="${HOMEPAGE_URL}" target="_blank" rel="noopener">v${VERSION} ↗</a>
           </div>
         `
       );
@@ -2876,7 +3073,7 @@
         `
           <div class="ef-status" id="ef-lp-status">正在读取当前节点掌握度信息…</div>
           <div class="ef-actions">
-            <button class="ef-btn-primary ef-danger" id="ef-lp-stop" type="button">暂停并保存断点</button>
+            <button class="ef-btn-primary ef-danger" id="ef-lp-stop" type="button">暂停托管</button>
           </div>
         `
       );
@@ -2916,7 +3113,7 @@
         return;
       }
 
-      statusEl.textContent = `【${getStageBadgeText(pipe)}】「${latest.title}」（当前 ${latest.mastery ?? 0}%），正在进入测验…`;
+      statusEl.textContent = `「${latest.title}」当前掌握度 ${latest.mastery ?? 0}%，正在进入测验…`;
       savePipeline({
         ...pipe,
         mastery: {
@@ -2935,18 +3132,18 @@
     const pausedPipe = getPipeline();
     const hasPausedHere = pausedPipe && pausedPipe.status === 'paused' && (!pausedPipe.courseId || !ctx.courseId || pausedPipe.courseId === ctx.courseId);
     const ui = mountHud(
-      hasPausedHere ? '断点已保存' : (nodeInfo.mastery != null ? `掌握度 ${nodeInfo.mastery}%` : '学习页'),
+      hasPausedHere ? '已暂停' : (nodeInfo.mastery != null ? `掌握度 ${nodeInfo.mastery}%` : '学习页'),
       `
         <div id="ef-lp-resume-slot"></div>
         <div class="ef-status" id="ef-lp-status"></div>
         <div class="ef-progress-track" id="ef-lp-prog-wrap" style="display:none"><div class="ef-progress-bar" id="ef-lp-bar"></div></div>
         <div class="ef-actions">
-          <button class="ef-btn-primary" id="ef-lp-study-btn" type="button">刷完本节必学</button>
+          <button class="ef-btn-primary" id="ef-lp-study-btn" type="button">刷本节必学</button>
           <button class="ef-btn-secondary" id="ef-lp-quiz-btn" type="button" disabled>刷满掌握度</button>
         </div>
-        <div class="ef-log" id="ef-lp-log" style="display:none"></div>
+        <div class="ef-log" id="ef-lp-log"></div>
         <div class="ef-foot">
-          ${ksUrl ? `<a class="ef-link" href="${ksUrl}">一键全自动托管全课 →</a>` : '<span>全课静态题库直连</span>'}
+          ${ksUrl ? `<a class="ef-link" href="${ksUrl}">← 返回一键托管</a>` : '<span>全课 1,071 题直连</span>'}
           <a class="ef-link" href="${HOMEPAGE_URL}" target="_blank" rel="noopener">EngForge v${VERSION} ↗</a>
         </div>
       `
@@ -2966,16 +3163,7 @@
         resumeSlot.innerHTML = '';
         return;
       }
-      resumeSlot.innerHTML = `
-        <div class="ef-resume-card">
-          <div class="ef-resume-title">断点续做 · 已暂停</div>
-          <div class="ef-resume-desc">${escapeHtml(describeCheckpointSummary(p))}${p.pauseMessage ? `<br>${escapeHtml(p.pauseMessage)}` : ''}</div>
-          <div class="ef-actions" style="margin-bottom:0">
-            <button class="ef-btn-primary" id="ef-lp-resume-btn" type="button">继续断点托管</button>
-            <button class="ef-btn-ghost" id="ef-lp-discard-btn" type="button">放弃断点</button>
-          </div>
-        </div>
-      `;
+      resumeSlot.innerHTML = buildResumeCardHtml(p, 'ef-lp-resume-btn', 'ef-lp-discard-btn');
       ui.q('#ef-lp-resume-btn')?.addEventListener('click', () => {
         const latest = getPipeline();
         if (!latest) return;
@@ -3000,22 +3188,22 @@
       if (localStudyRunning) return;
       const cur = readNodeState();
       const pausedNow = getPipeline()?.status === 'paused';
-      ui.badge.textContent = pausedNow ? '断点已保存' : (cur.mastery != null ? `掌握度 ${cur.mastery}%` : '学习页');
+      ui.badge.textContent = pausedNow ? '已暂停' : (cur.mastery != null ? `掌握度 ${cur.mastery}%` : '学习页');
       if (cur.reqTotal > 0) {
         studyBtn.textContent = cur.reqPending > 0 ? `刷本节必学（剩 ${cur.reqPending}）` : '本节必学已满';
         studyBtn.disabled = cur.reqPending === 0;
       } else {
-        studyBtn.textContent = '刷完本节必学';
+        studyBtn.textContent = '刷本节必学';
         studyBtn.disabled = false;
       }
       if (cur.canTest) {
         quizBtn.textContent = cur.isExempt ? '做免考练习' : '刷满掌握度';
         quizBtn.disabled = false;
       } else {
-        quizBtn.textContent = cur.isExempt ? '本节免考' : '检测测验…';
+        quizBtn.textContent = cur.isExempt ? '本节免考' : '检测中…';
         quizBtn.disabled = true;
       }
-      statusEl.textContent = `「${cur.title}」必学资源待完成 ${cur.reqPending}/${cur.reqTotal}${cur.mastery != null ? ` · 最高掌握度 ${cur.mastery}%` : ''}。`;
+      statusEl.textContent = `「${cur.title}」必学待完成 ${cur.reqPending}/${cur.reqTotal}${cur.mastery != null ? ` · 掌握度 ${cur.mastery}%` : ''}`;
     };
 
     const lpPoll = setInterval(() => {
@@ -3109,7 +3297,7 @@
       `
         <div class="ef-status" id="ef-mh-status">正在读取当前节点掌握度…</div>
         <div class="ef-actions">
-          <button class="ef-btn-primary ef-danger" id="ef-mh-stop" type="button">暂停并保存断点</button>
+          <button class="ef-btn-primary ef-danger" id="ef-mh-stop" type="button">暂停托管</button>
         </div>
       `
     );
@@ -3345,19 +3533,19 @@
 
     const pipe = getRunningPipeline('mastery');
     const ui = mountHud(
-      pipe ? getStageBadgeText(pipe) : '加载题库中…',
+      pipe ? getStageBadgeText(pipe) : '同步中…',
       `
-        <div class="ef-status" id="ef-mq-status">正在同步全课静态题库…</div>
+        <div class="ef-status" id="ef-mq-status">正在加载全课静态题库…</div>
         <div class="ef-meta">
           <span id="ef-mq-progress">进度 0 / 0</span>
           <span id="ef-mq-hit">命中 0</span>
         </div>
         <div class="ef-progress-track"><div class="ef-progress-bar" id="ef-mq-bar"></div></div>
         <div class="ef-actions">
-          <button class="ef-btn-primary" id="ef-mq-start" type="button" disabled>${pipe ? '暂停并保存断点' : '开始自动答题'}</button>
+          <button class="ef-btn-primary" id="ef-mq-start" type="button" disabled>${pipe ? '暂停托管' : '开始自动答题'}</button>
           <button class="ef-btn-secondary" id="ef-mq-one" type="button" disabled>答当前题</button>
         </div>
-        <div class="ef-log" id="ef-mq-log"><div class="ef-log-item">等待操作…</div></div>
+        <div class="ef-log" id="ef-mq-log"></div>
         <div class="ef-foot">
           <a class="ef-link" id="ef-mq-refresh">刷新题库</a>
           <a class="ef-link" href="${HOMEPAGE_URL}" target="_blank" rel="noopener">EngForge v${VERSION} ↗</a>
@@ -3394,7 +3582,7 @@
     const runMasteryQuiz = async (autoSubmit) => {
       running = true;
       stopRequested = false;
-      startBtn.textContent = autoSubmit ? '暂停并保存断点' : '暂停答题';
+      startBtn.textContent = autoSubmit ? '暂停托管' : '暂停';
       startBtn.classList.add('ef-danger');
       startBtn.disabled = false;
       oneBtn.disabled = true;
@@ -3514,7 +3702,7 @@
     if (!loaded) return;
 
     if (pipe) {
-      statusEl.textContent = `【${getStageBadgeText(pipe)}】全课静态题库已就绪（${loaded.totalUnique} 题），即将自动作答…`;
+      statusEl.textContent = `全课静态题库就绪（${loaded.totalUnique} 题），即将自动作答…`;
       await sleep(700);
       if (getRunningPipeline('mastery')) await runMasteryQuiz(true);
     } else {
@@ -3539,7 +3727,7 @@
       `
         <div class="ef-status" id="ef-pt-status">正在读取本次测验结果…</div>
         <div class="ef-actions">
-          <button class="ef-btn-primary ef-danger" id="ef-pt-stop" type="button">暂停并保存断点</button>
+          <button class="ef-btn-primary ef-danger" id="ef-pt-stop" type="button">暂停托管</button>
         </div>
       `
     );
