@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         EngForge 2026 工程训练智慧树自动答题
 // @namespace    https://mjy.js.org/nwafu-engforge-2026/
-// @version      2.1.0
+// @version      2.1.1
 // @description  面向西北农林科技大学 2026 年 11 月开展的工程训练智慧树课程：内置全课静态题库（1,071 题覆盖 11 项作业与 91 个知识点），支持一键全自动托管（自动刷必学课 → 章节测验满分连刷 → 补齐剩余掌握度小测验）与跨刷新/重启断点续做。
 // @author       majianyu2007
 // @homepageURL  https://mjy.js.org/nwafu-engforge-2026/
@@ -24,7 +24,7 @@
 (function () {
   'use strict';
 
-  const VERSION = '2.1.0';
+  const VERSION = '2.1.1';
   const HW_BANK_URL = 'https://mjy.js.org/nwafu-engforge-2026/data/questions.json';
   const MASTERY_BANK_URL = 'https://mjy.js.org/nwafu-engforge-2026/data/mastery-questions.json';
   const HOMEPAGE_URL = 'https://mjy.js.org/nwafu-engforge-2026/';
@@ -1215,7 +1215,7 @@
     });
   }
 
-  function applyOfficialVideoSpeed(video, targetRate) {
+  function applyOfficialVideoSpeed(video, targetRate, useMutedFallback = false) {
     const rate = [1.0, 1.25, 1.5].includes(Number(targetRate)) ? Number(targetRate) : 1.5;
     const clsMap = { 1.5: '.speedTab15', 1.25: '.speedTab10', 1.0: '.speedTab05' };
     const btn = document.querySelector(clsMap[rate]) ||
@@ -1223,14 +1223,83 @@
     if (btn) btn.click();
     if (video) {
       try {
-        video.muted = true;
-        video.volume = 0;
+        if (useMutedFallback) {
+          video.muted = true;
+          video.volume = 0;
+        } else {
+          // Near-zero volume (muted=false) keeps Chrome/Edge from treating the tab as silent and suspending background video playback
+          video.muted = false;
+          video.volume = 0.0005;
+        }
         video.playbackRate = rate;
       } catch {
         // ignore
       }
     }
     return rate;
+  }
+
+  function createBackgroundTicker(intervalMs, onTick) {
+    // Web Worker timers bypass Chromium's 1-minute background-tab main-thread throttling
+    try {
+      const code = `setInterval(() => postMessage(1), ${Math.max(250, intervalMs)});`;
+      const blob = new Blob([code], { type: 'application/javascript' });
+      const url = URL.createObjectURL(blob);
+      const worker = new Worker(url);
+      worker.onmessage = () => onTick();
+      return () => {
+        try { worker.terminate(); } catch {}
+        try { URL.revokeObjectURL(url); } catch {}
+      };
+    } catch {
+      const timer = setInterval(onTick, Math.max(250, intervalMs));
+      return () => clearInterval(timer);
+    }
+  }
+
+  async function tryResumeVideoPlayback(video, rate, stateRef) {
+    if (!video || video.ended) return false;
+    try {
+      if (stateRef.mutedFallback) {
+        video.muted = true;
+        video.volume = 0;
+      } else {
+        video.muted = false;
+        video.volume = 0.0005;
+      }
+      if (Math.abs((video.playbackRate || 1) - rate) > 0.05) {
+        video.playbackRate = rate;
+      }
+      if (video.paused) {
+        await video.play();
+      }
+      return true;
+    } catch (err) {
+      const msg = String(err || '');
+      // Autoplay restriction before first user gesture: fall back cleanly to muted playback
+      if (!stateRef.mutedFallback && /notallowed|interact|gesture|autoplay/i.test(msg)) {
+        stateRef.mutedFallback = true;
+        try {
+          video.muted = true;
+          video.volume = 0;
+          await video.play();
+          return true;
+        } catch {
+          // fall through to player API
+        }
+      }
+      try {
+        if (typeof pageWin.ablePlayerX === 'function') {
+          pageWin.ablePlayerX('videoContStudy')?.play?.();
+          return true;
+        }
+      } catch {
+        // ignore
+      }
+      const playBtn = document.querySelector('.playButton, #playButton');
+      if (playBtn) playBtn.click();
+      return false;
+    }
   }
 
   async function studyOneVideoResource({ resource, speed, isCancelled, onStatus, onProgress, onLog, onBlocked }) {
@@ -1254,84 +1323,180 @@
       return { ok: false, skipped: true };
     }
 
-    const appliedRate = applyOfficialVideoSpeed(video, speed);
+    const playState = { mutedFallback: false };
+    const appliedRate = applyOfficialVideoSpeed(video, speed, false);
     if (video.ended || (video.duration > 1 && video.currentTime >= video.duration - 0.5)) {
       try { video.currentTime = 0; } catch {}
     }
 
-    try {
-      if (video.paused) await video.play();
-    } catch {
-      const playBtn = document.querySelector('.playButton, #playButton');
-      if (playBtn) playBtn.click();
-    }
+    await tryResumeVideoPlayback(video, appliedRate, playState);
+    onLog(`▶ 播放必学视频：${resource.title}（${formatDuration(video.duration)} · ${appliedRate}x 后台保活）`, true);
 
-    onLog(`▶ 播放必学视频：${resource.title}（${formatDuration(video.duration)} · ${appliedRate}x 静音）`, true);
-
-    let lastTime = video.currentTime || 0;
-    let stuckSec = 0;
-    let speedTick = 0;
-
-    while (true) {
-      if (isCancelled()) {
-        try { video.pause(); } catch {}
-        return { ok: false, stopped: true };
-      }
-
-      const gate = detectBlockingGate();
-      if (gate) {
-        try { video.pause(); } catch {}
-        onBlocked(gate);
-        return { ok: false, blocked: true };
-      }
-
-      const curVideo = document.querySelector('#videoContStudy video, .video-player-wrapper video, video') || video;
-      const dur = Number.isFinite(curVideo.duration) && curVideo.duration > 0 ? curVideo.duration : 0;
-      const cur = Number.isFinite(curVideo.currentTime) ? curVideo.currentTime : 0;
-
-      if (dur > 0) {
-        const pct = Math.min(100, Math.round((cur / dur) * 100));
-        onProgress(pct);
-        onStatus(`正在播放「${resource.title}」${formatDuration(cur)} / ${formatDuration(dur)}（${appliedRate}x 静音）`);
-      }
-
-      if (curVideo.ended || (dur > 0 && cur >= dur - 0.35)) {
-        onProgress(100);
-        onStatus(`✓ 「${resource.title}」播放完成，等待服务端同步进度…`);
-        // Critical: Zhihuishu onComplete fires setReport() async without awaiting before list refresh; wait 2.6s for server commit!
-        await sleep(2600);
-        return { ok: true };
-      }
-
-      // Keep muted & maintain official speed & auto-resume if paused
+    // Best-effort Screen Wake Lock while visible so laptop doesn't auto-sleep mid-video
+    let wakeLock = null;
+    const acquireWakeLock = async () => {
       try {
-        curVideo.muted = true;
-        curVideo.volume = 0;
-        if (speedTick % 4 === 0 && Math.abs((curVideo.playbackRate || 1) - appliedRate) > 0.05) {
-          applyOfficialVideoSpeed(curVideo, appliedRate);
-        }
-        if (curVideo.paused && !curVideo.ended) {
-          curVideo.play().catch(() => {});
+        if (!document.hidden && navigator.wakeLock && !wakeLock) {
+          wakeLock = await navigator.wakeLock.request('screen');
+          wakeLock.addEventListener('release', () => { wakeLock = null; });
         }
       } catch {
-        // ignore
+        // ignore unsupported / rejected wake lock
       }
+    };
+    acquireWakeLock();
 
-      if (Math.abs(cur - lastTime) < 0.08) {
-        stuckSec++;
-      } else {
-        stuckSec = 0;
-        lastTime = cur;
-      }
+    return new Promise((resolve) => {
+      let settled = false;
+      let lastTime = video.currentTime || 0;
+      let lastProgressAt = Date.now();
+      let tickCount = 0;
+      let stopTicker = null;
 
-      if (stuckSec >= 25) {
-        onLog(`⚠ 视频「${resource.title}」连续 25 秒无进展，跳过继续`, false);
-        return { ok: false, skipped: true };
-      }
+      const finish = (result) => {
+        if (settled) return;
+        settled = true;
+        if (stopTicker) try { stopTicker(); } catch {}
+        try { video.removeEventListener('pause', onVideoPause); } catch {}
+        try { video.removeEventListener('ended', onVideoEnded); } catch {}
+        try { video.removeEventListener('stalled', onVideoStalled); } catch {}
+        try { document.removeEventListener('visibilitychange', onVisChange); } catch {}
+        try { window.removeEventListener('pointerdown', onUserGesture, true); } catch {}
+        try { window.removeEventListener('keydown', onUserGesture, true); } catch {}
+        try { wakeLock?.release?.(); } catch {}
+        wakeLock = null;
+        resolve(result);
+      };
 
-      speedTick++;
-      await sleep(1000);
-    }
+      const checkCompleted = async (curVideo) => {
+        if (settled) return;
+        onProgress(100);
+        onStatus(`✓ 「${resource.title}」播放完成，等待服务端同步进度…`);
+        // Critical: Zhihuishu onComplete fires setReport() async without awaiting before list refresh; wait 2.6s for server commit
+        setTimeout(() => finish({ ok: true }), 2600);
+        void curVideo;
+      };
+
+      // Reactive OCS-style immediate auto-resume whenever browser/player pauses playback
+      const onVideoPause = () => {
+        if (settled || isCancelled() || video.ended) return;
+        const gate = detectBlockingGate();
+        if (gate) {
+          onBlocked(gate);
+          finish({ ok: false, blocked: true });
+          return;
+        }
+        setTimeout(() => {
+          if (settled || isCancelled() || video.ended) return;
+          const v = document.querySelector('#videoContStudy video, .video-player-wrapper video, video') || video;
+          if (v && v.paused && !v.ended) {
+            tryResumeVideoPlayback(v, appliedRate, playState);
+          }
+        }, 350);
+      };
+
+      const onVideoEnded = () => {
+        checkCompleted(video);
+      };
+
+      const onVideoStalled = () => {
+        if (settled || isCancelled() || video.ended) return;
+        setTimeout(() => {
+          if (settled || isCancelled() || video.ended) return;
+          tryResumeVideoPlayback(video, appliedRate, playState);
+        }, 800);
+      };
+
+      const onVisChange = () => {
+        if (settled || isCancelled()) return;
+        if (!document.hidden) acquireWakeLock();
+        // Proactively resume after tab switch in case browser/player paused on blur/visibilitychange
+        [300, 1200].forEach((delay) => {
+          setTimeout(() => {
+            if (settled || isCancelled()) return;
+            const v = document.querySelector('#videoContStudy video, .video-player-wrapper video, video') || video;
+            if (v && v.paused && !v.ended) {
+              tryResumeVideoPlayback(v, appliedRate, playState);
+            }
+          }, delay);
+        });
+      };
+
+      // Upgrade from muted fallback to low-volume keepalive once user interacts with the page
+      const onUserGesture = () => {
+        if (playState.mutedFallback && !settled) {
+          playState.mutedFallback = false;
+          try {
+            video.muted = false;
+            video.volume = 0.0005;
+          } catch {
+            // ignore
+          }
+        }
+      };
+
+      video.addEventListener('pause', onVideoPause);
+      video.addEventListener('ended', onVideoEnded);
+      video.addEventListener('stalled', onVideoStalled);
+      document.addEventListener('visibilitychange', onVisChange);
+      window.addEventListener('pointerdown', onUserGesture, true);
+      window.addEventListener('keydown', onUserGesture, true);
+
+      // Web Worker 1s heartbeat (not throttled to 1/min in background tabs)
+      stopTicker = createBackgroundTicker(1000, () => {
+        if (settled) return;
+        if (isCancelled()) {
+          try { video.pause(); } catch {}
+          finish({ ok: false, stopped: true });
+          return;
+        }
+
+        const gate = detectBlockingGate();
+        if (gate) {
+          try { video.pause(); } catch {}
+          onBlocked(gate);
+          finish({ ok: false, blocked: true });
+          return;
+        }
+
+        const curVideo = document.querySelector('#videoContStudy video, .video-player-wrapper video, video') || video;
+        const dur = Number.isFinite(curVideo.duration) && curVideo.duration > 0 ? curVideo.duration : 0;
+        const cur = Number.isFinite(curVideo.currentTime) ? curVideo.currentTime : 0;
+
+        if (dur > 0) {
+          const pct = Math.min(100, Math.round((cur / dur) * 100));
+          onProgress(pct);
+          onStatus(`正在播放「${resource.title}」${formatDuration(cur)} / ${formatDuration(dur)}（${appliedRate}x）`);
+        }
+
+        if (curVideo.ended || (dur > 0 && cur >= dur - 0.35)) {
+          checkCompleted(curVideo);
+          return;
+        }
+
+        if (tickCount % 4 === 0 && Math.abs((curVideo.playbackRate || 1) - appliedRate) > 0.05) {
+          applyOfficialVideoSpeed(curVideo, appliedRate, playState.mutedFallback);
+        }
+        if (curVideo.paused && !curVideo.ended) {
+          tryResumeVideoPlayback(curVideo, appliedRate, playState);
+        }
+
+        if (Math.abs(cur - lastTime) >= 0.08) {
+          lastTime = cur;
+          lastProgressAt = Date.now();
+        } else {
+          const stalledMs = Date.now() - lastProgressAt;
+          if (stalledMs >= 12000 && stalledMs < 14000) {
+            tryResumeVideoPlayback(curVideo, appliedRate, playState);
+          } else if (stalledMs >= 60000) {
+            onLog(`⚠ 视频「${resource.title}」连续 60 秒无进展，跳过继续`, false);
+            finish({ ok: false, skipped: true });
+            return;
+          }
+        }
+        tickCount++;
+      });
+    });
   }
 
   async function studyCurrentNodeRequiredResources({ speed, isCancelled, onStatus, onProgress, onLog, onBlocked, onItemDone }) {
@@ -2972,7 +3137,7 @@
           </div>
           <div class="ef-log" id="ef-lp-log"></div>
           <div class="ef-foot">
-            <span>仅刷必学资源 · 暂停自动存断点</span>
+            <span>后台保活运行 · 请勿最小化窗口</span>
             <a class="ef-link" href="${HOMEPAGE_URL}" target="_blank" rel="noopener">v${VERSION} ↗</a>
           </div>
         `
