@@ -259,10 +259,12 @@ for (const rel of [
 }
 console.log('✓ JS syntax check passed for all scripts & frontend assets');
 
-// 8. Verify userscript header matches meta.js
+// 8. Verify userscript header matches meta.js and preserves (@namespace, @name) for in-place updates
 const userJs = fs.readFileSync(path.join(ROOT, 'userscript/engforge-zhs.user.js'), 'utf8');
 const metaJs = fs.readFileSync(path.join(ROOT, 'userscript/engforge-zhs.meta.js'), 'utf8').trim();
 assert.ok(userJs.startsWith(metaJs), 'engforge-zhs.user.js header does not match engforge-zhs.meta.js');
-console.log('✓ Userscript metadata matches engforge-zhs.meta.js');
+assert.ok(metaJs.includes('// @name         EngForge 2026 工程训练智慧树自动答题'), '@name must stay unchanged for Tampermonkey/ScriptCat in-place updates');
+assert.ok(metaJs.includes('// @namespace    https://mjy.js.org/nwafu-engforge-2026/'), '@namespace must stay unchanged for Tampermonkey/ScriptCat in-place updates');
+console.log('✓ Userscript metadata matches engforge-zhs.meta.js (stable @name/@namespace)');
 
 console.log('\nALL CHECKS PASSED!');

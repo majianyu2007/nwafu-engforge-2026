@@ -1,9 +1,9 @@
 // ==UserScript==
-// @name         EngForge 2026 工程训练智慧树全自动助手
+// @name         EngForge 2026 工程训练智慧树自动答题
 // @namespace    https://mjy.js.org/nwafu-engforge-2026/
-// @version      2.0.0
+// @version      2.0.1
 // @description  面向西北农林科技大学 2026 年 11 月开展的工程训练智慧树课程：内置全课静态题库（1,071 题覆盖 11 项作业与 91 个知识点），支持一键全自动托管（自动刷必学课 → 刷满掌握度小测验 → 章节测验满分连刷）与跨刷新/重启断点续做。
-// @author       EngForge (majianyu2007)
+// @author       majianyu2007
 // @homepageURL  https://mjy.js.org/nwafu-engforge-2026/
 // @supportURL   https://github.com/majianyu2007/nwafu-engforge-2026/issues
 // @updateURL    https://mjy.js.org/nwafu-engforge-2026/userscript/engforge-zhs.meta.js
@@ -24,7 +24,7 @@
 (function () {
   'use strict';
 
-  const VERSION = '2.0.0';
+  const VERSION = '2.0.1';
   const HW_BANK_URL = 'https://mjy.js.org/nwafu-engforge-2026/data/questions.json';
   const MASTERY_BANK_URL = 'https://mjy.js.org/nwafu-engforge-2026/data/mastery-questions.json';
   const HOMEPAGE_URL = 'https://mjy.js.org/nwafu-engforge-2026/';
