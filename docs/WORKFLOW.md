@@ -13,21 +13,24 @@ nwafu-engforge-2026/
 ├── assets/
 │   ├── styles.css                   # 严格遵循 DESIGN.md 的样式表
 │   ├── app.js                       # 题库检索、筛选与一键复制交互
-│   └── q-images/                    # 本地镜像的 4 张题干配图 PNG
+│   └── q-images/                    # 本地镜像的 5 张题干配图 PNG（作业 4 张 + 掌握度 1 张）
 ├── raw/
-│   └── homeworks-sanitized.json     # 脱敏后的智慧树原始作业接口数据（不含学生隐私）
+│   ├── homeworks-sanitized.json     # 脱敏后的 11 项作业原始接口数据（不含学生隐私）
+│   └── mastery-sanitized.json       # 脱敏后的 91 知识点掌握度题库原始数据（967 题，不含学生隐私）
 ├── data/
-│   ├── questions.json               # 清洗构建后的完整静态题库（供网页、在线 OCS 与独立脚本使用）
+│   ├── questions.json               # 清洗构建后的 297 题作业静态题库
+│   ├── mastery-questions.json       # 清洗构建后的 967 题全课掌握度静态题库
 │   ├── ocs-config.json              # OCS 完整离线版配置（data: 本地回显，0 安全警告）
 │   └── ocs-config-online.json       # OCS 在线精简版配置（逐题请求本站 questions.json，约 2 KB）
 ├── userscript/
-│   ├── engforge-zhs.user.js         # 独立智慧树自动答题油猴脚本
+│   ├── engforge-zhs.user.js         # v2.0.0 全自动脚本（刷必学课 + 掌握度测验 + 章节测验 + 断点续做）
 │   └── engforge-zhs.meta.js         # 油猴自动更新元数据
 ├── scripts/
 │   ├── scrape-zhs.mjs               # Chrome CDP 作业解析抓取脚本（自动脱敏）
+│   ├── scrape-mastery.mjs           # Chrome CDP 91 知识点掌握度题库并发抓取脚本（自动脱敏+断点续抓）
 │   ├── analyze-homeworks.mjs        # 固定卷 vs 随机抽题法证分析脚本
-│   ├── build-data.mjs               # 原始数据清洗与产物构建脚本
-│   └── verify-all.mjs               # 隐私/安全/OCS 297题全量回归验证脚本
+│   ├── build-data.mjs               # 原始数据清洗与全部静态产物构建脚本
+│   └── verify-all.mjs               # 隐私/安全/OCS 297题仿真/掌握度库/配图/语法全量回归验证脚本
 └── docs/
     └── WORKFLOW.md                  # 本开发复用文档
 ```
@@ -133,21 +136,28 @@ node scripts/analyze-homeworks.mjs
 
 ---
 
-## 5. 独立脚本与构建校验命令
+## 5. 独立全自动脚本 v2.0.0（刷课 + 掌握度 + 章节测验 + 断点续做）
 
-独立脚本 `userscript/engforge-zhs.user.js` 基于 OCS `zhs.ts` 的 `smartExam` 与智慧树 `examloop.zhihuishu.com` 四个 Vue 3 题型组件（`QuestionSingleChoice` / `QuestionMultipleChoice` / `QuestionJudge` / `QuestionFillBlankObjective`）精确适配：
+独立脚本 `userscript/engforge-zhs.user.js` 覆盖智慧树新形态课程三个核心学习与考核页面，统一由 `GM_setValue(KEYS.pipeline)` 持久化状态机驱动，支持跨页面跳转、刷新与重启浏览器后的**断点续做**（保留 7 天，超 12 分钟未活动自动转为安全暂停态待确认继续）：
 
-- 自动区分 `EDIT_MODE`（`/exam/.../1/...`）与 `REVIEW_MODE`（`/exam/.../2/...`）；
-- 填空框通过原生 `HTMLInputElement.prototype.value` setter + `input`/`change` 事件驱动 Vue 3 `v-model` 与 `answer-change` 自动保存；
-- 从 `https://mjy.js.org/nwafu-engforge-2026/data/questions.json` 拉取最新静态题库并本地缓存，不自动交卷。
+1. **阶段 1 — 自动刷必学课（`knowledgeStudy` ↔ `learnPage`）**：
+   - 经逆向 `learningPageWrap` 与全课 91 个知识点资源核验，仅 `resourcesSyncType === 1`（页面「必学资源」区块，全课共 184 项：150 项资料/PPT/电子书 + 34 个必学视频）计入学习进度，其余 312 项「选学资源」直接跳过。
+   - PPT / 电子书 / 文档 / 外链点击即触发 `setCompletedStatus` + `setupStudy`（外链自动静默拦截弹窗）；必学视频调用 Ableplayer 官方倍速档（`1.0x / 1.25x / 1.5x` 静音）播放至结束并等待 2.6 秒让异步 `setReport` 落库。
+   - 内置安全监测，遇到滑块验证码（`.yidun_popup` 等）或身份认证/学习习惯弹窗立即暂停保存断点并提示人工处理，绝不绕过任何验证。
+2. **阶段 2 — 知识点掌握度小测验（`knowledgeStudy` → `learnPage` → `masteryHistory` → `studentexamcomh5` → `point`）**：
+   - 课程掌握度由 11 项章节作业（覆盖 54 个节点）与知识点小测验共同计算，智慧树 BKT/IRT 模型在单次全对时收敛至 **96%–98%**。
+   - 脚本直连 `data/questions.json`（297 题）+ `data/mastery-questions.json`（967 题，合并 1,071 道唯一题），首轮即可 100% 命中全对拉满，无需在用户本地维护持久化探测库；对 Vue 2 Element UI 多选框强制 `≥ 240ms` 间隔避免 `v-model` 竞态丢选。
+3. **阶段 3 — 章节测验全自动连刷（`taskAndExam` → `testDetail` → `examloop`）**：
+   - 动态识别当前账号所有剩余未完成章节作业（不硬编码数量），通过拦截 `unsafeWindow.open` 同标签进入作答页，按用户配置的随机拟真节奏作答。
+   - 内置 **保满分安全阀**：仅当本卷 100% 命中题库且页面答题进度为 100% 时，才在用户勾选知情同意后自动点击提交与确认弹窗；任何未命中均立刻暂停保存断点待人工核对。
 
 ### 一键构建与全量验证
 
 ```bash
-# 1. 从脱敏原始数据重新生成 data/questions.json 和 data/ocs-config.json
+# 1. 从脱敏原始数据重新生成全部静态题库与双模式 OCS 配置
 node scripts/build-data.mjs
 
-# 2. 运行全量校验（隐私脱敏、清洗规则、OCS 安全扫描 0 警告、297/297 题 OCS 仿真、脚本语法与配图）
+# 2. 运行全量校验（隐私脱敏、清洗规则、OCS 安全扫描 0 警告、297/297 题双模式 OCS 仿真、967 题掌握度库、配图与脚本语法）
 node scripts/verify-all.mjs
 
 # 3. 组卷与题号法证分析

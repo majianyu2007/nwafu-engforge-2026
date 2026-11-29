@@ -7,12 +7,16 @@ import { fileURLToPath } from 'node:url';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
 
-// 1. Validate raw/homeworks-sanitized.json contains ZERO personal PII
-const rawText = fs.readFileSync(path.join(ROOT, 'raw/homeworks-sanitized.json'), 'utf8');
-for (const forbidden of ['studentName', 'studentCode', 'userAnswerVo', 'examTestUserInfo', 'traceId']) {
-  assert.ok(!rawText.includes(forbidden), `Sanitized raw dataset should not contain "${forbidden}"`);
+// 1. Validate raw datasets contain ZERO personal PII
+for (const rel of ['raw/homeworks-sanitized.json', 'raw/mastery-sanitized.json']) {
+  const full = path.join(ROOT, rel);
+  if (!fs.existsSync(full)) continue;
+  const rawText = fs.readFileSync(full, 'utf8');
+  for (const forbidden of ['studentName', 'studentCode', 'userAnswerVo', 'userAnswerDtos', 'examTestUserInfo', 'traceId']) {
+    assert.ok(!rawText.includes(forbidden), `${rel} should not contain "${forbidden}"`);
+  }
 }
-console.log('✓ Privacy check: raw/homeworks-sanitized.json contains zero personal PII fields');
+console.log('✓ Privacy check: raw sanitized datasets contain zero personal PII fields');
 
 // 2. Validate data/questions.json and data/ocs-config.json
 const bank = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/questions.json'), 'utf8'));
@@ -216,22 +220,38 @@ for (const q of bank.questions) {
 }
 console.log(`✓ OCS online lightweight handler simulation: ${onlineHits}/297 exact (100.0%)`);
 
-// 6. Verify all 4 local question images exist and are valid PNGs
-for (const q of bank.questions) {
+// 6. Verify mastery bank & all local question images exist and are valid PNGs
+const masteryBankPath = path.join(ROOT, 'data/mastery-questions.json');
+const masteryBank = fs.existsSync(masteryBankPath) ? JSON.parse(fs.readFileSync(masteryBankPath, 'utf8')) : null;
+if (masteryBank) {
+  assert.ok(masteryBank.questions.length >= 800, `Expected >= 800 mastery questions, got ${masteryBank.questions.length}`);
+  for (const q of masteryBank.questions) {
+    assert.ok(q.title && Array.isArray(q.answers) && q.answers.length > 0, `Mastery question ${q.id} missing answers`);
+  }
+  console.log(`✓ Mastery bank check: ${masteryBank.questions.length} questions (${masteryBank.meta.netNewQuestions} net-new, ${masteryBank.meta.cleanedQuestions} cleaned)`);
+}
+
+let verifiedImages = 0;
+const checkedImgSet = new Set();
+for (const q of [...bank.questions, ...(masteryBank?.questions || [])]) {
   for (const rel of q.localImages || []) {
+    if (checkedImgSet.has(rel)) continue;
+    checkedImgSet.add(rel);
     const abs = path.join(ROOT, rel);
     assert.ok(fs.existsSync(abs), `Missing local image: ${rel}`);
     const buf = fs.readFileSync(abs);
     assert.ok(buf.length > 1000 && buf[0] === 0x89 && buf[1] === 0x50, `Invalid PNG: ${rel}`);
+    verifiedImages++;
   }
 }
-console.log('✓ Local question images: all 4 PNGs verified');
+console.log(`✓ Local question images: all ${verifiedImages} PNGs verified`);
 
 // 7. Verify JS syntax of all repo scripts
 for (const rel of [
   'userscript/engforge-zhs.user.js',
   'assets/app.js',
   'scripts/scrape-zhs.mjs',
+  'scripts/scrape-mastery.mjs',
   'scripts/analyze-homeworks.mjs',
   'scripts/build-data.mjs'
 ]) {

@@ -81,6 +81,13 @@ const SINGLE_BLANK_SYNONYM_PICK = {
   // 2 激光切割按工作介质可分为 ___ 激光切割和 ___ 激光切割
   1014684444: {
     0: '二氧化碳'
+  },
+  // 线切割的切割速度主要受到___、___、___、___的影响（4 空各自列出 5 个同义因素）
+  1011546365: {
+    0: '电参数',
+    1: '工作液',
+    2: '工件材料',
+    3: '走丝系统稳定性'
   }
 };
 
@@ -382,4 +389,98 @@ for (const c of cleanedLog) {
   console.log(`  [cleaned] [${c.module}] ${c.id}: ${c.note}`);
   console.log(`            before: ${JSON.stringify(c.raw)}`);
   console.log(`            after : ${JSON.stringify(c.cleaned)}`);
+}
+
+// 3. Build data/mastery-questions.json from raw/mastery-sanitized.json (if present)
+const MASTERY_RAW_PATH = path.join(ROOT, 'raw/mastery-sanitized.json');
+if (fs.existsSync(MASTERY_RAW_PATH)) {
+  const masteryRaw = JSON.parse(fs.readFileSync(MASTERY_RAW_PATH, 'utf8'));
+  const hwIdSet = new Set(questions.map((q) => String(q.id)));
+  const masteryQuestions = [];
+  let masteryCleanedCount = 0;
+
+  for (const mq of masteryRaw.questions || []) {
+    const type = mapType(mq.questionType);
+    if (type === 'unknown') continue;
+    const titleText = stripHtml(mq.content);
+    const images = extractImages(mq.content);
+    const localImages = images
+      .map(() => `assets/q-images/${mq.id}.png`)
+      .filter((rel) => fs.existsSync(path.join(ROOT, rel)));
+    const sortedOpts = [...(mq.optionDtos || [])].sort((a, b) => (Number(a.sort) || 0) - (Number(b.sort) || 0));
+
+    let options = [];
+    let answers = [];
+    let cleaned = false;
+    let cleaningNote = '';
+
+    if (type === 'single' || type === 'multiple' || type === 'judgement') {
+      options = sortedOpts.map((o, idx) => ({
+        label: String.fromCharCode(65 + idx),
+        text: stripHtml(o.content),
+        isCorrect: o.isCorrect === 1 || o.isCorrect === '1'
+      }));
+      answers = options.filter((o) => o.isCorrect).map((o) => o.text).filter(Boolean);
+    } else if (type === 'completion') {
+      const resolved = cleanCompletionAnswers({ id: mq.id, optionVos: sortedOpts });
+      answers = resolved.answers;
+      cleaned = resolved.cleaned;
+      cleaningNote = resolved.cleaningNote;
+      if (cleaned) masteryCleanedCount++;
+    }
+
+    if (!titleText || answers.length === 0) continue;
+
+    const firstNode = Array.isArray(mq.nodes) && mq.nodes.length ? mq.nodes[0] : null;
+    const rec = {
+      id: mq.id,
+      module: firstNode ? firstNode.theme : '知识点测验',
+      node: firstNode ? firstNode.name : '',
+      nodes: (mq.nodes || []).map((n) => n.name),
+      type,
+      typeName: mq.questionTypeName || '',
+      title: titleText,
+      images,
+      localImages,
+      options,
+      answers,
+      inHomeworkBank: hwIdSet.has(String(mq.id))
+    };
+    if (cleaned) {
+      rec.cleaned = true;
+      rec.cleaningNote = cleaningNote;
+    }
+    masteryQuestions.push(rec);
+  }
+
+  const netNewCount = masteryQuestions.filter((q) => !q.inHomeworkBank).length;
+  const masteryTypeTotals = masteryQuestions.reduce(
+    (acc, q) => {
+      acc[q.type] = (acc[q.type] || 0) + 1;
+      return acc;
+    },
+    { single: 0, multiple: 0, judgement: 0, completion: 0 }
+  );
+
+  const masteryOut = {
+    meta: {
+      project: 'EngForge',
+      course: '西北农林科技大学 · 2026 年 11 月开展的工程训练智慧树课程',
+      platform: '知到智慧树新形态课程知识点掌握度测验 (studentexamcomh5.zhihuishu.com)',
+      generatedAt: new Date().toISOString().slice(0, 10),
+      totalNodes: masteryRaw.meta?.totalNodes || 91,
+      nonExemptNodes: masteryRaw.meta?.nonExemptNodes || 68,
+      totalQuestions: masteryQuestions.length,
+      netNewQuestions: netNewCount,
+      cleanedQuestions: masteryCleanedCount,
+      typeTotals: masteryTypeTotals
+    },
+    questions: masteryQuestions
+  };
+
+  fs.writeFileSync(path.join(ROOT, 'data/mastery-questions.json'), JSON.stringify(masteryOut, null, 2) + '\n', 'utf8');
+  const mSize = fs.statSync(path.join(ROOT, 'data/mastery-questions.json')).size;
+  console.log(
+    `Built data/mastery-questions.json (${(mSize / 1024).toFixed(1)} KB, ${masteryQuestions.length} questions, ${netNewCount} net-new, ${masteryCleanedCount} cleaned)`
+  );
 }

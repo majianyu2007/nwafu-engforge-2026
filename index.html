@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>EngForge — 2026 年 11 月工程训练智慧树题库</title>
-  <meta name="description" content="西北农林科技大学 2026 年 11 月开展的工程训练智慧树课程题库，收录 11 项作业 297 题，支持 OCS 配置与独立自动答题脚本。" />
+  <meta name="description" content="西北农林科技大学 2026 年 11 月开展的工程训练智慧树课程全课静态题库（1,071 题覆盖 11 项作业与 91 个知识点），支持 OCS 配置与一键全自动刷课测验脚本。" />
   <link rel="stylesheet" href="./assets/styles.css" />
 </head>
 <body>
@@ -30,7 +30,7 @@
   <!-- Quiet Single-Line Top Ribbon -->
   <div class="ribbon">
     <p>
-      西北农林科技大学 2026 年 11 月开展的工程训练智慧树课程，11 项作业 297 题完整收录。
+      西北农林科技大学 2026 年 11 月开展的工程训练智慧树课程，11 项作业 297 题与 91 个知识点掌握度题库完整收录。
       <a class="text-link ribbon-link" href="#question-bank">立即查题 ›</a>
     </p>
   </div>
@@ -143,9 +143,9 @@
       <div class="container container-narrow">
         <div class="tile-stack">
           <h2 class="display-lg">独立脚本</h2>
-          <p class="lead">剥离自 OCS，直连本题库，安装即用</p>
+          <p class="lead">直连全课 1,071 题静态题库，一键托管刷课与测验</p>
           <div class="cta-row">
-            <a class="button-primary" href="./userscript/engforge-zhs.user.js">安装脚本</a>
+            <a class="button-primary" href="./userscript/engforge-zhs.user.js">安装脚本 v2.0</a>
             <a class="text-link cta-link" href="https://github.com/majianyu2007/nwafu-engforge-2026/blob/main/userscript/engforge-zhs.user.js" target="_blank" rel="noopener">查看源码 ›</a>
           </div>
           <p class="caption-line">
@@ -162,8 +162,8 @@
               <rect x="4" y="5" width="20" height="18" rx="4" stroke="currentColor" stroke-width="1.6" />
               <path d="M9.5 14.2L12.5 17.2L18.5 11.2" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
             </svg>
-            <h3>专注作业页</h3>
-            <p>仅在智慧树 <code>examloop</code> 作业页生效，移除无关刷课模块。</p>
+            <h3>一键全自动托管</h3>
+            <p>支持自动刷必学课、知识点小测验拉满掌握度与章节测验连刷，三阶段自由组合。</p>
           </article>
           <article class="store-utility-card">
             <svg class="card-icon" width="28" height="28" viewBox="0 0 28 28" fill="none" aria-hidden="true">
@@ -171,16 +171,16 @@
               <path d="M5.5 8.5V19.5C5.5 21.43 9.31 23 14 23C18.69 23 22.5 21.43 22.5 19.5V8.5" stroke="currentColor" stroke-width="1.6" />
               <path d="M5.5 14C5.5 15.93 9.31 17.5 14 17.5C18.69 17.5 22.5 15.93 22.5 14" stroke="currentColor" stroke-width="1.6" />
             </svg>
-            <h3>直连静态题库</h3>
-            <p>自动同步本站 297 题，支持单选、多选、判断与多空填空。</p>
+            <h3>全课静态题库</h3>
+            <p>直连 11 项作业 297 题与 91 个知识点 967 题静态库，掌握度小测验首轮全对。</p>
           </article>
           <article class="store-utility-card">
             <svg class="card-icon" width="28" height="28" viewBox="0 0 28 28" fill="none" aria-hidden="true">
               <path d="M14 4L22 7.2V13.8C22 18.8 18.6 22.7 14 24C9.4 22.7 6 18.8 6 13.8V7.2L14 4Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" />
               <path d="M10.5 14.2L12.8 16.5L17.6 11.7" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
             </svg>
-            <h3>人工核对交卷</h3>
-            <p>支持整卷填写、调速与随时暂停，绝不自动交卷。</p>
+            <h3>断点续做与安全阀</h3>
+            <p>跨刷新与重启保留托管进度，章节测验 100% 命中方可自动交卷，遇验证自动暂停。</p>
           </article>
         </div>
       </div>
@@ -284,6 +284,7 @@
           <h4>静态接口</h4>
           <ul>
             <li><a href="./data/questions.json" target="_blank" rel="noopener">questions.json</a></li>
+            <li><a href="./data/mastery-questions.json" target="_blank" rel="noopener">mastery-questions.json</a></li>
             <li><a href="./data/ocs-config.json" target="_blank" rel="noopener">ocs-config.json</a></li>
             <li><a href="./data/ocs-config-online.json" target="_blank" rel="noopener">ocs-config-online.json</a></li>
             <li><a href="./userscript/engforge-zhs.user.js" target="_blank" rel="noopener">engforge-zhs.user.js</a></li>
