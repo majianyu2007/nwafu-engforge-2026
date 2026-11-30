@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         EngForge 2026 工程训练智慧树自动答题
 // @namespace    https://mjy.js.org/nwafu-engforge-2026/
-// @version      2.1.2
+// @version      2.1.3
 // @description  面向西北农林科技大学 2026 年 11 月开展的工程训练智慧树课程：内置全课静态题库（1,071 题覆盖 11 项作业与 91 个知识点），支持一键全自动托管（自动刷必学课 → 章节测验满分连刷 → 补齐剩余掌握度小测验）与跨刷新/重启断点续做。
 // @author       majianyu2007
 // @homepageURL  https://mjy.js.org/nwafu-engforge-2026/
@@ -24,7 +24,7 @@
 (function () {
   'use strict';
 
-  const VERSION = '2.1.2';
+  const VERSION = '2.1.3';
   const HW_BANK_URL = 'https://mjy.js.org/nwafu-engforge-2026/data/questions.json';
   const MASTERY_BANK_URL = 'https://mjy.js.org/nwafu-engforge-2026/data/mastery-questions.json';
   const HOMEPAGE_URL = 'https://mjy.js.org/nwafu-engforge-2026/';
@@ -514,22 +514,45 @@
     }
   }
 
+  function cleanOptionExact(text) {
+    return removeOptionPrefix(String(text || ''))
+      .normalize('NFKC')
+      .replace(/\u00a0/g, ' ')
+      .replace(/\s+/g, ' ')
+      .toLowerCase()
+      .trim();
+  }
+
   function matchChoiceOptionIndices(answers, optionTexts) {
+    const exactOpts = optionTexts.map((t) => cleanOptionExact(t));
     const normOpts = optionTexts.map((t) => normalizeText(removeOptionPrefix(t)));
-    const normAns = answers.map((a) => normalizeText(removeOptionPrefix(a))).filter(Boolean);
     const matched = new Set();
 
-    for (const ans of normAns) {
-      const idx = normOpts.findIndex((o) => o && o === ans);
-      if (idx !== -1) {
-        matched.add(idx);
+    for (const rawAns of answers || []) {
+      const exactAns = cleanOptionExact(rawAns);
+      if (!exactAns) continue;
+      // 1. Exact match preserving decimal points (e.g. 1.06μm vs 10.6μm), units and signs
+      const exactIdx = exactOpts.findIndex((o) => o && o === exactAns);
+      if (exactIdx !== -1) {
+        matched.add(exactIdx);
         continue;
       }
+
+      // 2. Punctuation-stripped normalized exact match
+      const normAns = normalizeText(removeOptionPrefix(rawAns));
+      if (!normAns) continue;
+      const normIdx = normOpts.findIndex((o) => o && o === normAns);
+      if (normIdx !== -1) {
+        matched.add(normIdx);
+        continue;
+      }
+
+      // 3. Fuzzy Dice similarity fallback
       let bestIdx = -1;
       let bestScore = 0;
       for (let i = 0; i < normOpts.length; i++) {
         if (!normOpts[i]) continue;
-        const sc = diceSimilarity(ans, normOpts[i]);
+        const sc = diceSimilarity(normAns, normOpts[i]);
         if (sc > bestScore) {
           bestScore = sc;
           bestIdx = i;
@@ -621,49 +644,101 @@
     };
   }
 
-  function searchInIndexedList(list, rawTitle, minFuzzy = 0.65) {
-    const q = normalizeText(rawTitle);
-    if (!q || !list.length) return null;
-
-    for (const item of list) {
-      if (item._norm === q) return { item, score: 1.0, strategy: 'exact' };
+  function scoreQuestionCandidate(item, rawTitle, ctx = {}) {
+    let score = 0;
+    if (item.title && rawTitle && item.title.trim() === rawTitle.trim()) {
+      score += 30;
     }
-    const qNoNum = stripLeadingNumber(q);
-    if (qNoNum.length >= 6) {
-      for (const item of list) {
-        if (item._normNoNum === qNoNum) return { item, score: 0.99, strategy: 'no-prefix' };
-      }
+    if (ctx.nodeName && (item.node === ctx.nodeName || (Array.isArray(item.nodes) && item.nodes.includes(ctx.nodeName)))) {
+      score += 60;
     }
+    if (ctx.type && item.type) {
+      score += item.type === ctx.type ? 100 : -80;
+    }
+    if ((ctx.type === 'single' || ctx.type === 'multiple') && Array.isArray(ctx.optionTexts) && ctx.optionTexts.length) {
+      const hits = matchChoiceOptionIndices(item.answers || [], ctx.optionTexts);
+      if (ctx.type === 'single' && hits.length === 1) score += 200;
+      else if (ctx.type === 'multiple' && hits.length > 0) score += 150 + Math.min(50, hits.length * 10);
+      else score -= 200;
 
-    let best = null;
-    let bestScore = 0;
-    for (const item of list) {
-      const k = item._norm;
-      if (q.length >= 8 && (k.includes(q) || q.includes(k))) {
-        const ratio = Math.min(q.length, k.length) / Math.max(q.length, k.length);
-        if (ratio > bestScore) {
-          bestScore = ratio;
-          best = item;
+      if (Array.isArray(item.options) && item.options.length) {
+        const domSet = new Set(ctx.optionTexts.map(cleanOptionExact));
+        let overlap = 0;
+        for (const o of item.options) {
+          if (domSet.has(cleanOptionExact(o.text))) overlap++;
         }
-        continue;
-      }
-      const sc = diceSimilarity(q, k);
-      if (sc > bestScore) {
-        bestScore = sc;
-        best = item;
+        score += (overlap / Math.max(item.options.length, ctx.optionTexts.length)) * 120;
       }
     }
-    if (best && bestScore >= minFuzzy) {
-      return { item: best, score: bestScore, strategy: 'fuzzy' };
+    if (ctx.type === 'completion' && ctx.blankCount) {
+      if ((item.answers || []).length === ctx.blankCount) score += 150;
     }
-    return null;
+    return score;
   }
 
-  function findHomeworkAnswer(rawTitle) {
-    return searchInIndexedList(indexedHwBank, rawTitle, 0.65);
+  function searchAcrossIndexedLists(lists, rawTitle, minFuzzy = 0.65, ctx = {}) {
+    const q = normalizeText(rawTitle);
+    if (!q) return null;
+    const qNoNum = stripLeadingNumber(q);
+
+    // Collect ALL exact / prefix-stripped matches across all lists and rank with DOM context
+    const exactCandidates = [];
+    for (let li = 0; li < lists.length; li++) {
+      const list = lists[li] || [];
+      for (const item of list) {
+        if (item._norm === q) {
+          exactCandidates.push({
+            item,
+            score: 1.0,
+            strategy: 'exact',
+            rank: 1000 - li * 5 + scoreQuestionCandidate(item, rawTitle, ctx)
+          });
+        } else if (qNoNum.length >= 6 && item._normNoNum === qNoNum) {
+          exactCandidates.push({
+            item,
+            score: 0.99,
+            strategy: 'no-prefix',
+            rank: 900 - li * 5 + scoreQuestionCandidate(item, rawTitle, ctx)
+          });
+        }
+      }
+    }
+    if (exactCandidates.length) {
+      exactCandidates.sort((a, b) => b.rank - a.rank);
+      const best = exactCandidates[0];
+      return { item: best.item, score: best.score, strategy: best.strategy };
+    }
+
+    // Fuzzy fallback across all lists
+    let best = null;
+    let bestRank = -Infinity;
+    for (let li = 0; li < lists.length; li++) {
+      const list = lists[li] || [];
+      for (const item of list) {
+        const k = item._norm;
+        let sim = 0;
+        if (q.length >= 8 && (k.includes(q) || q.includes(k))) {
+          sim = Math.min(q.length, k.length) / Math.max(q.length, k.length);
+        } else {
+          sim = diceSimilarity(q, k);
+        }
+        if (sim >= minFuzzy) {
+          const rank = sim * 1000 - li * 5 + scoreQuestionCandidate(item, rawTitle, ctx);
+          if (rank > bestRank) {
+            bestRank = rank;
+            best = { item, score: sim, strategy: 'fuzzy' };
+          }
+        }
+      }
+    }
+    return best;
   }
 
-  function findMasteryAnswer(rawTitle) {
+  function findHomeworkAnswer(rawTitle, ctx = {}) {
+    return searchAcrossIndexedLists([indexedHwBank], rawTitle, 0.65, ctx);
+  }
+
+  function findMasteryAnswer(rawTitle, ctx = {}) {
     const p = getPipeline();
     if (p?.mastery?.tempAnswers) {
       const q = normalizeText(rawTitle);
@@ -671,10 +746,13 @@
         return { item: p.mastery.tempAnswers[q], score: 1.0, strategy: 'session' };
       }
     }
-    return (
-      searchInIndexedList(indexedMasteryBank, rawTitle, 0.72) ||
-      searchInIndexedList(indexedHwBank, rawTitle, 0.72)
-    );
+    if (ctx.questionId) {
+      const qid = Number(ctx.questionId);
+      const byId = indexedMasteryBank.find((it) => Number(it.id) === qid)
+        || indexedHwBank.find((it) => Number(it.id) === qid);
+      if (byId) return { item: byId, score: 1.0, strategy: 'id' };
+    }
+    return searchAcrossIndexedLists([indexedMasteryBank, indexedHwBank], rawTitle, 0.72, ctx);
   }
 
   // ---------- Unified Apple-Style Draggable Floating HUD ----------
@@ -1760,7 +1838,14 @@
     const dom = detectExamloopQuestionDom();
     if (!dom || !dom.titleText) return { ok: false, reason: '未检测到当前题目', title: '' };
 
-    const match = findHomeworkAnswer(dom.titleText);
+    const optionTexts = (dom.type === 'single' || dom.type === 'multiple')
+      ? dom.optionEls.map(getExamloopOptionText)
+      : [];
+    const match = findHomeworkAnswer(dom.titleText, {
+      type: dom.type,
+      optionTexts,
+      blankCount: dom.type === 'completion' ? dom.optionEls.length : 0
+    });
     if (!match) return { ok: false, reason: '题库未命中', title: dom.titleText, sortNum: dom.sortNum };
 
     const { item } = match;
@@ -3024,14 +3109,24 @@
       if (stage === 'study') {
         const pending = snap.pendingStudy;
         if (!pending.length) {
-          appendHudLog(logBox, `✓ 刷课阶段已全部完成（${snap.doneStudy.length}/${snap.totalNodes} 节 100%）`, true);
+          const incompleteStudy = snap.nodes.filter((n) => n.studyPct < 100);
+          if (incompleteStudy.length > 0) {
+            const names = incompleteStudy.slice(0, 4).map((n) => `${n.title}(${n.studyPct}%)`).join('、');
+            appendHudLog(logBox, `⚠ 刷课阶段已结束（${snap.doneStudy.length}/${snap.totalNodes} 节 100%），跳过 ${incompleteStudy.length} 节：${names}`, false);
+          } else {
+            appendHudLog(logBox, `✓ 刷课阶段已全部完成（${snap.doneStudy.length}/${snap.totalNodes} 节 100%）`, true);
+          }
           const adv = completeCurrentStageOrFinish(curPipe);
           if (adv.done) {
-            statusEl.textContent = `✓ 全自动托管已完成！全部 ${snap.totalNodes} 个知识点必学进度已达 100%。`;
+            statusEl.textContent = incompleteStudy.length > 0
+              ? `托管已结束：必学完成 ${snap.doneStudy.length}/${snap.totalNodes} 节，剩 ${incompleteStudy.length} 节未满。`
+              : `✓ 全自动托管已完成！全部 ${snap.totalNodes} 个知识点必学进度已达 100%。`;
             refreshUi();
             return;
           }
-          statusEl.textContent = `✓ 自动刷课已完成，即将进入下一阶段：${STAGE_LABELS[adv.nextStage]}…`;
+          statusEl.textContent = incompleteStudy.length > 0
+            ? `刷课阶段已结束（完成 ${snap.doneStudy.length}/${snap.totalNodes}），即将进入：${STAGE_LABELS[adv.nextStage]}…`
+            : `✓ 自动刷课已完成，即将进入下一阶段：${STAGE_LABELS[adv.nextStage]}…`;
           await sleep(1000);
           await driveCurrentStageFromKnowledgeStudy(adv.pipeline);
           return;
@@ -3083,14 +3178,24 @@
       if (stage === 'mastery') {
         const pending = snap.pendingMastery;
         if (!pending.length) {
-          appendHudLog(logBox, `✓ 掌握度阶段已全部拉满（${snap.doneMastery.length}/${snap.testable.length} 节）`, true);
+          const remainingUntested = snap.testable.filter((n) => n.mastery < MASTERY_DONE_THRESHOLD);
+          if (remainingUntested.length > 0) {
+            const detail = remainingUntested.map((n) => `${n.title}(${n.mastery}%)`).join('、');
+            appendHudLog(logBox, `⚠ 掌握度已达标 ${snap.doneMastery.length}/${snap.testable.length} 节，未达 95% 已跳过 ${remainingUntested.length} 节：${detail}`, false);
+          } else {
+            appendHudLog(logBox, `✓ 掌握度阶段已全部拉满（${snap.doneMastery.length}/${snap.testable.length} 节）`, true);
+          }
           const adv = completeCurrentStageOrFinish(curPipe);
           if (adv.done) {
-            statusEl.textContent = `✓ 全自动托管已完成！全部可测知识点掌握度已拉满。`;
+            statusEl.textContent = remainingUntested.length > 0
+              ? `托管已结束：掌握度达标 ${snap.doneMastery.length}/${snap.testable.length} 节，剩 ${remainingUntested.length} 节未达 95%（${remainingUntested.map((n) => n.title).join('、')}）。`
+              : `✓ 全自动托管已完成！全部可测知识点掌握度已拉满。`;
             refreshUi();
             return;
           }
-          statusEl.textContent = `✓ 掌握度已全部拉满，即将进入下一阶段：${STAGE_LABELS[adv.nextStage]}…`;
+          statusEl.textContent = remainingUntested.length > 0
+            ? `掌握度阶段已结束（达标 ${snap.doneMastery.length}/${snap.testable.length}），即将进入：${STAGE_LABELS[adv.nextStage]}…`
+            : `✓ 掌握度已全部拉满，即将进入下一阶段：${STAGE_LABELS[adv.nextStage]}…`;
           await sleep(1000);
           await driveCurrentStageFromKnowledgeStudy(adv.pipeline);
           return;
@@ -3750,11 +3855,44 @@
     }
   }
 
+  function getCurrentMasteryQuestionMeta(root) {
+    let questionId = null;
+    let nodeName = '';
+    try {
+      let cur = root;
+      while (cur && !cur.__vue__) cur = cur.parentElement;
+      let vm = cur?.__vue__;
+      for (let d = 0; d < 5 && vm; d++) {
+        if (!questionId) {
+          const qid = vm.currentQues?.questionId || vm.reviewTopicData?.id;
+          if (qid) questionId = Number(qid);
+        }
+        if (!nodeName && typeof vm.examName === 'string' && vm.examName.trim()) {
+          nodeName = vm.examName.trim().replace(/^["']|["']$/g, '');
+        }
+        vm = vm.$parent;
+      }
+    } catch {
+      // ignore Vue introspection errors
+    }
+    return { questionId, nodeName };
+  }
+
   async function answerMasteryQuestion(allowFallback) {
     const dom = detectMasteryQuestionDom();
     if (!dom || !dom.titleText) return { ok: false, fallback: false, reason: '未检测到当前题目', title: '' };
 
-    const match = findMasteryAnswer(dom.titleText);
+    const meta = getCurrentMasteryQuestionMeta(dom.root);
+    const optionTexts = dom.type === 'multiple'
+      ? dom.checkboxEls.map(getMasteryOptionText)
+      : (dom.type === 'single' ? dom.radioEls.map(getMasteryOptionText) : []);
+    const match = findMasteryAnswer(dom.titleText, {
+      type: dom.type,
+      optionTexts,
+      blankCount: dom.type === 'completion' ? dom.fillEls.length : 0,
+      questionId: meta.questionId,
+      nodeName: meta.nodeName
+    });
     const answers = match ? (match.item.answers || []) : [];
 
     if (dom.type === 'judgement' && dom.radioEls.length) {
@@ -4250,16 +4388,26 @@
       statusEl.textContent = '已暂停并保存断点。';
     });
 
-    await sleep(1600);
+    // Poll up to 8s for /point/* Vue hydration (initial render shows 0% / 总题数 0 before API returns)
+    let bestMastery = 0;
+    let totalQ = 0;
+    let rightQ = 0;
+    const hydrateStart = Date.now();
+    while (Date.now() - hydrateStart < 8000) {
+      if (cancelled || token !== currentRouteToken || !getRunningPipeline('mastery')) return;
+      const text = document.body.innerText || '';
+      const bestMatch = text.match(/最好成绩\s*(\d+)%/) || text.match(/(\d+)%\s*掌握度/);
+      const totalMatch = text.match(/总题数\s*(\d+)/);
+      const rightMatch = text.match(/已答对\s*(\d+)/);
+      bestMastery = bestMatch ? parseInt(bestMatch[1], 10) : 0;
+      totalQ = totalMatch ? parseInt(totalMatch[1], 10) : 0;
+      rightQ = rightMatch ? parseInt(rightMatch[1], 10) : 0;
+      if (totalQ > 0) break;
+      await sleep(350);
+    }
     if (cancelled || token !== currentRouteToken || !getRunningPipeline('mastery')) return;
-
-    const text = document.body.innerText || '';
-    const bestMatch = text.match(/最好成绩\s*(\d+)%/) || text.match(/(\d+)%\s*掌握度/);
-    const totalMatch = text.match(/总题数\s*(\d+)/);
-    const rightMatch = text.match(/已答对\s*(\d+)/);
-    const bestMastery = bestMatch ? parseInt(bestMatch[1], 10) : 0;
-    const totalQ = totalMatch ? parseInt(totalMatch[1], 10) : 0;
-    const rightQ = rightMatch ? parseInt(rightMatch[1], 10) : 0;
+    await sleep(450);
+    if (cancelled || token !== currentRouteToken || !getRunningPipeline('mastery')) return;
     const isPerfect = totalQ > 0 && rightQ === totalQ;
 
     const ms = pipe.mastery || {};

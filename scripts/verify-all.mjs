@@ -267,4 +267,30 @@ assert.ok(metaJs.includes('// @name         EngForge 2026 工程训练智慧树�
 assert.ok(metaJs.includes('// @namespace    https://mjy.js.org/nwafu-engforge-2026/'), '@namespace must stay unchanged for Tampermonkey/ScriptCat in-place updates');
 console.log('✓ Userscript metadata matches engforge-zhs.meta.js (stable @name/@namespace)');
 
+// 9. Verify exact option matching (preserving decimal points like 1.06μm vs 10.6μm) across ALL 1,071 questions
+{
+  const cleanOptExact = (t) => String(t || '').trim().replace(/^[A-H]\s*[.、:：)）]\s*/i, '').normalize('NFKC').replace(/\u00a0/g, ' ').replace(/\s+/g, ' ').toLowerCase().trim();
+  const normOpt = (t) => cleanOptExact(t).replace(/[\s\p{P}\p{S}_]+/gu, '').trim();
+  let checkedChoice = 0;
+  for (const q of [...bank.questions, ...(masteryBank?.questions || [])]) {
+    if ((q.type !== 'single' && q.type !== 'multiple') || !Array.isArray(q.options) || !q.options.length) continue;
+    const exactOpts = q.options.map((o) => cleanOptExact(`${o.label}. ${o.text}`));
+    const normOpts = q.options.map((o) => normOpt(`${o.label}. ${o.text}`));
+    const got = new Set();
+    for (const rawAns of q.answers || []) {
+      const ex = cleanOptExact(rawAns);
+      let idx = exactOpts.findIndex((o) => o && o === ex);
+      if (idx === -1) {
+        const nm = normOpt(rawAns);
+        idx = normOpts.findIndex((o) => o && o === nm);
+      }
+      if (idx !== -1) got.add(idx);
+    }
+    const expected = q.options.map((o, i) => (o.isCorrect ? i : -1)).filter((i) => i >= 0);
+    assert.deepEqual(Array.from(got).sort((a, b) => a - b), expected, `Option match regression on ${q.id} (${q.title})`);
+    checkedChoice++;
+  }
+  console.log(`✓ Choice option exact-match regression check: ${checkedChoice}/${checkedChoice} (100.0%, decimals preserved)`);
+}
+
 console.log('\nALL CHECKS PASSED!');
