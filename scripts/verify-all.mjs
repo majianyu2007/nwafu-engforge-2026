@@ -267,7 +267,7 @@ assert.ok(metaJs.includes('// @name         EngForge 2026 工程训练智慧树�
 assert.ok(metaJs.includes('// @namespace    https://mjy.js.org/nwafu-engforge-2026/'), '@namespace must stay unchanged for Tampermonkey/ScriptCat in-place updates');
 console.log('✓ Userscript metadata matches engforge-zhs.meta.js (stable @name/@namespace)');
 
-// 9. Verify exact option matching (preserving decimal points like 1.06μm vs 10.6μm) across ALL 1,086 questions
+// 9. Verify exact option matching (preserving decimal points like 1.06μm vs 10.6μm) across ALL 1,088 questions
 {
   const cleanOptExact = (t) => String(t || '').trim().replace(/^[A-H]\s*[.、:：)）]\s*/i, '').normalize('NFKC').replace(/\u00a0/g, ' ').replace(/\s+/g, ' ').toLowerCase().trim();
   const normOpt = (t) => cleanOptExact(t).replace(/[\s\p{P}\p{S}_]+/gu, '').trim();

@@ -1,11 +1,11 @@
 {
   "meta": {
     "courseId": "2099757561787400192",
-    "scrapedAt": "2026-11-30T09:33:56.983Z",
+    "scrapedAt": "2026-11-30T09:48:35.189Z",
     "totalNodes": 91,
     "nonExemptNodes": 68,
     "exemptNodesWithQuiz": 9,
-    "totalUniqueMasteryQuestions": 982,
+    "totalUniqueMasteryQuestions": 984,
     "totalDraws": 3458
   },
   "nodes": [
@@ -507,10 +507,10 @@
       "name": "电弧焊",
       "freeExam": 0,
       "qpNum": 12,
-      "collectedInNode": 11,
+      "collectedInNode": 12,
       "newlyAddedGlobal": 0,
       "draws": 20,
-      "status": "plateau"
+      "status": "complete"
     },
     {
       "theme": "材料成形",
@@ -587,10 +587,10 @@
       "name": "热处理概述",
       "freeExam": 0,
       "qpNum": 11,
-      "collectedInNode": 10,
+      "collectedInNode": 11,
       "newlyAddedGlobal": 0,
       "draws": 20,
-      "status": "plateau"
+      "status": "complete"
     },
     {
       "theme": "材料成形",
@@ -36490,6 +36490,60 @@
           "name": "孔加工",
           "theme": "切削加工",
           "subTheme": "钳工"
+        }
+      ]
+    },
+    {
+      "id": 1011541295,
+      "questionType": 3,
+      "questionTypeName": "填空客观题（自动批阅）",
+      "content": "氩气是一种___气体，它不与金属发生___，因此氩弧焊是一种高质量的焊接方法。",
+      "optionDtos": [
+        {
+          "id": 732077862,
+          "sort": 1,
+          "content": "惰性",
+          "isCorrect": 1
+        },
+        {
+          "id": 732077863,
+          "sort": 2,
+          "content": "化学反应",
+          "isCorrect": 1
+        }
+      ],
+      "analysis": "",
+      "childQuestionDtos": null,
+      "nodes": [
+        {
+          "knowledgeId": "2014181945308049408",
+          "name": "电弧焊",
+          "theme": "材料成形",
+          "subTheme": "焊接"
+        }
+      ]
+    },
+    {
+      "id": 1015147364,
+      "questionType": 3,
+      "questionTypeName": "填空客观题（自动批阅）",
+      "content": "贵金属熔炼时，需要加入 ___ 进行脱氧除杂，减少气孔和氧化。",
+      "optionDtos": [
+        {
+          "id": 744529762,
+          "sort": 1,
+          "content": "脱氧剂 / 助熔剂",
+          "isCorrect": 1
+        }
+      ],
+      "analysis": "",
+      "childQuestionDtos": null,
+      "nodes": [
+        {
+          "knowledgeId": "2014181962093654016",
+          "name": "热处理概述",
+          "theme": "材料成形",
+          "subTheme": "热处理"
         }
       ]
     }

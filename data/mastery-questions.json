@@ -6,14 +6,14 @@
     "generatedAt": "2026-11-30",
     "totalNodes": 91,
     "nonExemptNodes": 68,
-    "totalQuestions": 982,
-    "netNewQuestions": 789,
+    "totalQuestions": 984,
+    "netNewQuestions": 791,
     "cleanedQuestions": 14,
     "typeTotals": {
       "single": 444,
       "multiple": 14,
       "judgement": 294,
-      "completion": 230
+      "completion": 232
     }
   },
   "questions": [
@@ -30245,6 +30245,43 @@
       ],
       "answers": [
         "对"
+      ],
+      "inHomeworkBank": false
+    },
+    {
+      "id": 1011541295,
+      "module": "材料成形",
+      "node": "电弧焊",
+      "nodes": [
+        "电弧焊"
+      ],
+      "type": "completion",
+      "typeName": "填空客观题（自动批阅）",
+      "title": "氩气是一种___气体，它不与金属发生___，因此氩弧焊是一种高质量的焊接方法。",
+      "images": [],
+      "localImages": [],
+      "options": [],
+      "answers": [
+        "惰性",
+        "化学反应"
+      ],
+      "inHomeworkBank": false
+    },
+    {
+      "id": 1015147364,
+      "module": "材料成形",
+      "node": "热处理概述",
+      "nodes": [
+        "热处理概述"
+      ],
+      "type": "completion",
+      "typeName": "填空客观题（自动批阅）",
+      "title": "贵金属熔炼时，需要加入 ___ 进行脱氧除杂，减少气孔和氧化。",
+      "images": [],
+      "localImages": [],
+      "options": [],
+      "answers": [
+        "脱氧剂 / 助熔剂"
       ],
       "inHomeworkBank": false
     }
