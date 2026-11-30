@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         EngForge 2026 工程训练智慧树自动答题
 // @namespace    https://mjy.js.org/nwafu-engforge-2026/
-// @version      2.1.4
-// @description  面向西北农林科技大学 2026 年 11 月开展的工程训练智慧树课程：内置全课静态题库（1,071 题覆盖 11 项作业与 91 个知识点），支持一键全自动托管（自动刷必学课 → 章节测验满分连刷 → 补齐剩余掌握度小测验）与跨刷新/重启断点续做。
+// @version      2.1.5
+// @description  面向西北农林科技大学 2026 年 11 月开展的工程训练智慧树课程：内置全课静态题库（1,086 题覆盖 11 项作业与 91 个知识点），支持一键全自动托管（自动刷必学课 → 章节测验满分连刷 → 补齐剩余掌握度小测验）与跨刷新/重启断点续做。
 // @author       majianyu2007
 // @homepageURL  https://mjy.js.org/nwafu-engforge-2026/
 // @supportURL   https://github.com/majianyu2007/nwafu-engforge-2026/issues
@@ -24,7 +24,7 @@
 (function () {
   'use strict';
 
-  const VERSION = '2.1.4';
+  const VERSION = '2.1.5';
   const HW_BANK_URL = 'https://mjy.js.org/nwafu-engforge-2026/data/questions.json';
   const MASTERY_BANK_URL = 'https://mjy.js.org/nwafu-engforge-2026/data/mastery-questions.json';
   const HOMEPAGE_URL = 'https://mjy.js.org/nwafu-engforge-2026/';
@@ -37,7 +37,7 @@
 
   const KEYS = {
     hwBankCache: 'engforge_2026_bank_cache_v1',
-    masteryBankCache: 'engforge_2026_mastery_bank_cache_v2',
+    masteryBankCache: 'engforge_2026_mastery_bank_cache_v3',
     prefs: 'engforge_2026_prefs_v2',
     pipeline: 'engforge_2026_pipeline_v2',
     noQuizNodes: 'engforge_2026_no_quiz_nodes_v1'
@@ -612,7 +612,7 @@
     return Array.from(matched);
   }
 
-  // ---------- Static Question Banks Loader (Homework 297 + Mastery 967 = 1,071 Unique) ----------
+  // ---------- Static Question Banks Loader (Homework 297 + Mastery 982 = 1,086 Unique) ----------
 
   let indexedHwBank = [];
   let indexedMasteryBank = [];
@@ -3002,7 +3002,7 @@
         </div>
         <div class="ef-log" id="ef-ks-log"></div>
         <div class="ef-foot">
-          ${teUrl ? `<a class="ef-link" href="${teUrl}">章节测验页 →</a>` : '<span>全课 1,071 题直连</span>'}
+          ${teUrl ? `<a class="ef-link" href="${teUrl}">章节测验页 →</a>` : '<span>全课 1,086 题直连</span>'}
           <a class="ef-link" href="${HOMEPAGE_URL}" target="_blank" rel="noopener">EngForge v${VERSION} ↗</a>
         </div>
       `
@@ -3314,7 +3314,7 @@
 
       startBtn.disabled = true;
       if (stages.includes('mastery') || stages.includes('homework')) {
-        statusEl.textContent = '正在同步全课静态题库（1,071 题）…';
+        statusEl.textContent = '正在同步全课静态题库（1,086 题）…';
         try {
           const loaded = await loadAllBanks(false);
           appendHudLog(logBox, `✓ 全课静态题库就绪（共 ${loaded.totalUnique} 题）`, true);
@@ -3594,7 +3594,7 @@
         </div>
         <div class="ef-log" id="ef-lp-log"></div>
         <div class="ef-foot">
-          ${ksUrl ? `<a class="ef-link" href="${ksUrl}">← 返回一键托管</a>` : '<span>全课 1,071 题直连</span>'}
+          ${ksUrl ? `<a class="ef-link" href="${ksUrl}">← 返回一键托管</a>` : '<span>全课 1,086 题直连</span>'}
           <a class="ef-link" href="${HOMEPAGE_URL}" target="_blank" rel="noopener">EngForge v${VERSION} ↗</a>
         </div>
       `

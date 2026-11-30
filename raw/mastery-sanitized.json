@@ -1,12 +1,12 @@
 {
   "meta": {
     "courseId": "2099757561787400192",
-    "scrapedAt": "2026-11-29T15:13:42.383Z",
+    "scrapedAt": "2026-11-30T09:33:56.983Z",
     "totalNodes": 91,
     "nonExemptNodes": 68,
     "exemptNodesWithQuiz": 9,
-    "totalUniqueMasteryQuestions": 967,
-    "totalDraws": 249
+    "totalUniqueMasteryQuestions": 982,
+    "totalDraws": 3458
   },
   "nodes": [
     {
@@ -16,10 +16,10 @@
       "name": "工程训练概述",
       "freeExam": 0,
       "qpNum": 8,
-      "collectedInNode": 7,
+      "collectedInNode": 8,
       "newlyAddedGlobal": 0,
-      "draws": 6,
-      "status": "plateau"
+      "draws": 20,
+      "status": "complete"
     },
     {
       "theme": "工程概论",
@@ -28,10 +28,10 @@
       "name": "工程、科学、技术",
       "freeExam": 0,
       "qpNum": 10,
-      "collectedInNode": 9,
+      "collectedInNode": 10,
       "newlyAddedGlobal": 0,
-      "draws": 6,
-      "status": "plateau"
+      "draws": 7,
+      "status": "complete"
     },
     {
       "theme": "工程概论",
@@ -40,10 +40,10 @@
       "name": "工程与科技的关系",
       "freeExam": 0,
       "qpNum": 7,
-      "collectedInNode": 6,
+      "collectedInNode": 7,
       "newlyAddedGlobal": 0,
-      "draws": 6,
-      "status": "plateau"
+      "draws": 7,
+      "status": "complete"
     },
     {
       "theme": "工程概论",
@@ -52,10 +52,10 @@
       "name": "现代工程体系",
       "freeExam": 0,
       "qpNum": 12,
-      "collectedInNode": 11,
+      "collectedInNode": 12,
       "newlyAddedGlobal": 0,
-      "draws": 6,
-      "status": "plateau"
+      "draws": 7,
+      "status": "complete"
     },
     {
       "theme": "工程概论",
@@ -64,10 +64,10 @@
       "name": "工业系统构成",
       "freeExam": 0,
       "qpNum": 8,
-      "collectedInNode": 7,
+      "collectedInNode": 8,
       "newlyAddedGlobal": 0,
-      "draws": 6,
-      "status": "plateau"
+      "draws": 7,
+      "status": "complete"
     },
     {
       "theme": "切削加工",
@@ -98,10 +98,10 @@
       "name": "车削刀具",
       "freeExam": 0,
       "qpNum": 41,
-      "collectedInNode": 40,
+      "collectedInNode": 41,
       "newlyAddedGlobal": 5,
-      "draws": 16,
-      "status": "plateau"
+      "draws": 18,
+      "status": "complete"
     },
     {
       "theme": "切削加工",
@@ -121,9 +121,9 @@
       "name": "工件的安装",
       "freeExam": 0,
       "qpNum": 27,
-      "collectedInNode": 25,
+      "collectedInNode": 26,
       "newlyAddedGlobal": 2,
-      "draws": 8,
+      "draws": 22,
       "status": "plateau"
     },
     {
@@ -133,10 +133,10 @@
       "name": "车削加工",
       "freeExam": 0,
       "qpNum": 48,
-      "collectedInNode": 47,
+      "collectedInNode": 48,
       "newlyAddedGlobal": 4,
-      "draws": 16,
-      "status": "plateau"
+      "draws": 17,
+      "status": "complete"
     },
     {
       "theme": "切削加工",
@@ -346,10 +346,10 @@
       "name": "孔加工",
       "freeExam": 0,
       "qpNum": 59,
-      "collectedInNode": 58,
+      "collectedInNode": 59,
       "newlyAddedGlobal": 8,
-      "draws": 20,
-      "status": "plateau"
+      "draws": 34,
+      "status": "complete"
     },
     {
       "theme": "材料成形",
@@ -360,7 +360,7 @@
       "qpNum": 60,
       "collectedInNode": 59,
       "newlyAddedGlobal": 12,
-      "draws": 17,
+      "draws": 31,
       "status": "plateau"
     },
     {
@@ -370,10 +370,10 @@
       "name": "砂型铸造",
       "freeExam": 0,
       "qpNum": 43,
-      "collectedInNode": 42,
+      "collectedInNode": 43,
       "newlyAddedGlobal": 3,
-      "draws": 12,
-      "status": "plateau"
+      "draws": 19,
+      "status": "complete"
     },
     {
       "theme": "材料成形",
@@ -384,7 +384,7 @@
       "qpNum": 8,
       "collectedInNode": 7,
       "newlyAddedGlobal": 0,
-      "draws": 6,
+      "draws": 20,
       "status": "plateau"
     },
     {
@@ -405,10 +405,10 @@
       "name": "落砂、清理、检验及常见缺陷",
       "freeExam": 0,
       "qpNum": 7,
-      "collectedInNode": 6,
+      "collectedInNode": 7,
       "newlyAddedGlobal": 0,
-      "draws": 6,
-      "status": "plateau"
+      "draws": 7,
+      "status": "complete"
     },
     {
       "theme": "材料成形",
@@ -417,9 +417,9 @@
       "name": "精密铸造系统",
       "freeExam": 0,
       "qpNum": 38,
-      "collectedInNode": 36,
+      "collectedInNode": 37,
       "newlyAddedGlobal": 0,
-      "draws": 6,
+      "draws": 21,
       "status": "plateau"
     },
     {
@@ -509,7 +509,7 @@
       "qpNum": 12,
       "collectedInNode": 11,
       "newlyAddedGlobal": 0,
-      "draws": 6,
+      "draws": 20,
       "status": "plateau"
     },
     {
@@ -521,7 +521,7 @@
       "qpNum": 13,
       "collectedInNode": 12,
       "newlyAddedGlobal": 0,
-      "draws": 6,
+      "draws": 20,
       "status": "plateau"
     },
     {
@@ -544,7 +544,7 @@
       "qpNum": 14,
       "collectedInNode": 13,
       "newlyAddedGlobal": 0,
-      "draws": 6,
+      "draws": 20,
       "status": "plateau"
     },
     {
@@ -589,7 +589,7 @@
       "qpNum": 11,
       "collectedInNode": 10,
       "newlyAddedGlobal": 0,
-      "draws": 6,
+      "draws": 20,
       "status": "plateau"
     },
     {
@@ -646,7 +646,7 @@
       "qpNum": 49,
       "collectedInNode": 48,
       "newlyAddedGlobal": 5,
-      "draws": 10,
+      "draws": 24,
       "status": "plateau"
     },
     {
@@ -658,7 +658,7 @@
       "qpNum": 14,
       "collectedInNode": 13,
       "newlyAddedGlobal": 13,
-      "draws": 13,
+      "draws": 27,
       "status": "plateau"
     },
     {
@@ -670,7 +670,7 @@
       "qpNum": 24,
       "collectedInNode": 23,
       "newlyAddedGlobal": 0,
-      "draws": 6,
+      "draws": 20,
       "status": "plateau"
     },
     {
@@ -694,7 +694,7 @@
       "qpNum": 39,
       "collectedInNode": 38,
       "newlyAddedGlobal": 1,
-      "draws": 8,
+      "draws": 22,
       "status": "plateau"
     },
     {
@@ -706,7 +706,7 @@
       "qpNum": 34,
       "collectedInNode": 33,
       "newlyAddedGlobal": 0,
-      "draws": 6,
+      "draws": 20,
       "status": "plateau"
     },
     {
@@ -718,7 +718,7 @@
       "qpNum": 23,
       "collectedInNode": 22,
       "newlyAddedGlobal": 22,
-      "draws": 21,
+      "draws": 35,
       "status": "plateau"
     },
     {
@@ -983,10 +983,10 @@
       "name": "装配概述",
       "freeExam": 0,
       "qpNum": 13,
-      "collectedInNode": 10,
+      "collectedInNode": 13,
       "newlyAddedGlobal": 0,
-      "draws": 6,
-      "status": "plateau"
+      "draws": 20,
+      "status": "complete"
     },
     {
       "theme": "装配",
@@ -36016,6 +36016,480 @@
           "name": "VR数控实训一体机",
           "theme": "现代制造",
           "subTheme": "数控加工"
+        }
+      ]
+    },
+    {
+      "id": 1014504459,
+      "questionType": 14,
+      "questionTypeName": "判断题",
+      "content": "所有的工业系统都必须包含自动化生产线。",
+      "optionDtos": [
+        {
+          "id": 742363364,
+          "sort": 1,
+          "content": "对",
+          "isCorrect": 0
+        },
+        {
+          "id": 742363365,
+          "sort": 2,
+          "content": "错",
+          "isCorrect": 1
+        }
+      ],
+      "analysis": "工业系统可以采用人工、半自动化或全自动化方式，不一定都含自动化生产线。",
+      "childQuestionDtos": null,
+      "nodes": [
+        {
+          "knowledgeId": "2016802816718409728",
+          "name": "工业系统构成",
+          "theme": "工程概论",
+          "subTheme": ""
+        }
+      ]
+    },
+    {
+      "id": 1014504458,
+      "questionType": 14,
+      "questionTypeName": "判断题",
+      "content": "现代工程体系与传统工程体系最大的不同在于更加注重跨学科融合。",
+      "optionDtos": [
+        {
+          "id": 742363362,
+          "sort": 1,
+          "content": "对",
+          "isCorrect": 1
+        },
+        {
+          "id": 742363363,
+          "sort": 2,
+          "content": "错",
+          "isCorrect": 0
+        }
+      ],
+      "analysis": "现代工程体系强调多学科交叉与综合创新，是区别传统体系的显著特征。",
+      "childQuestionDtos": null,
+      "nodes": [
+        {
+          "knowledgeId": "2016802732685529088",
+          "name": "现代工程体系",
+          "theme": "工程概论",
+          "subTheme": ""
+        }
+      ]
+    },
+    {
+      "id": 1014504456,
+      "questionType": 14,
+      "questionTypeName": "判断题",
+      "content": "技术是科学理论的直接应用，工程则是技术的具体实现过程。",
+      "optionDtos": [
+        {
+          "id": 742363358,
+          "sort": 1,
+          "content": "对",
+          "isCorrect": 1
+        },
+        {
+          "id": 742363359,
+          "sort": 2,
+          "content": "错",
+          "isCorrect": 0
+        }
+      ],
+      "analysis": "该题考查科学、技术、工程三者之间的关系与区别。",
+      "childQuestionDtos": null,
+      "nodes": [
+        {
+          "knowledgeId": "2016802559968284672",
+          "name": "工程、科学、技术",
+          "theme": "工程概论",
+          "subTheme": ""
+        }
+      ]
+    },
+    {
+      "id": 1014504460,
+      "questionType": 14,
+      "questionTypeName": "判断题",
+      "content": "工程与科技是密不可分的，科技进步会直接推动工程的发展。",
+      "optionDtos": [
+        {
+          "id": 742363366,
+          "sort": 1,
+          "content": "对",
+          "isCorrect": 1
+        },
+        {
+          "id": 742363367,
+          "sort": 2,
+          "content": "错",
+          "isCorrect": 0
+        }
+      ],
+      "analysis": "本题考查学生对工程与科技相互作用关系的理解，科技进步对工程发展有直接促进作用。",
+      "childQuestionDtos": null,
+      "nodes": [
+        {
+          "knowledgeId": "2016802633230192640",
+          "name": "工程与科技的关系",
+          "theme": "工程概论",
+          "subTheme": ""
+        }
+      ]
+    },
+    {
+      "id": 1011430346,
+      "questionType": 1,
+      "questionTypeName": "单选题",
+      "content": "中心架和跟刀架主要用于（ ）。",
+      "optionDtos": [
+        {
+          "id": 731703625,
+          "sort": 1,
+          "content": "复杂零件的车削",
+          "isCorrect": 0
+        },
+        {
+          "id": 731703626,
+          "sort": 2,
+          "content": "细长轴的车削",
+          "isCorrect": 1
+        },
+        {
+          "id": 731703627,
+          "sort": 3,
+          "content": "长锥体的车削",
+          "isCorrect": 0
+        },
+        {
+          "id": 731703628,
+          "sort": 4,
+          "content": "深内孔的镗削",
+          "isCorrect": 0
+        }
+      ],
+      "analysis": "",
+      "childQuestionDtos": null,
+      "nodes": [
+        {
+          "knowledgeId": "2014181938110623744",
+          "name": "车削加工",
+          "theme": "切削加工",
+          "subTheme": "机械加工 > 车削"
+        }
+      ]
+    },
+    {
+      "id": 1011430339,
+      "questionType": 1,
+      "questionTypeName": "单选题",
+      "content": "外圆车刀的主切削刃是（ ）。",
+      "optionDtos": [
+        {
+          "id": 731703603,
+          "sort": 1,
+          "content": "直线",
+          "isCorrect": 1
+        },
+        {
+          "id": 731703604,
+          "sort": 2,
+          "content": "曲线",
+          "isCorrect": 0
+        },
+        {
+          "id": 731703605,
+          "sort": 3,
+          "content": "直线曲线均可",
+          "isCorrect": 0
+        }
+      ],
+      "analysis": "",
+      "childQuestionDtos": null,
+      "nodes": [
+        {
+          "knowledgeId": "2014181936621645824",
+          "name": "车削刀具",
+          "theme": "切削加工",
+          "subTheme": "机械加工 > 车削"
+        }
+      ]
+    },
+    {
+      "id": 1011547667,
+      "questionType": 14,
+      "questionTypeName": "判断题",
+      "content": "型砂的强度，是指型砂抵抗外力破坏的能力。 （ ）",
+      "optionDtos": [
+        {
+          "id": 732098187,
+          "sort": 1,
+          "content": "对",
+          "isCorrect": 0
+        },
+        {
+          "id": 732098188,
+          "sort": 2,
+          "content": "错",
+          "isCorrect": 1
+        }
+      ],
+      "analysis": "",
+      "childQuestionDtos": null,
+      "nodes": [
+        {
+          "knowledgeId": "2019350680401219584",
+          "name": "砂型铸造",
+          "theme": "材料成形",
+          "subTheme": "铸造"
+        }
+      ]
+    },
+    {
+      "id": 1015147743,
+      "questionType": 14,
+      "questionTypeName": "判断题",
+      "content": "落砂是指将铸件从焙烧后的型壳中分离出来的工序。（ ）",
+      "optionDtos": [
+        {
+          "id": 744530953,
+          "sort": 1,
+          "content": "对",
+          "isCorrect": 1
+        },
+        {
+          "id": 744530954,
+          "sort": 2,
+          "content": "错",
+          "isCorrect": 0
+        }
+      ],
+      "analysis": "",
+      "childQuestionDtos": null,
+      "nodes": [
+        {
+          "knowledgeId": "2014181993571905536",
+          "name": "落砂、清理、检验及常见缺陷",
+          "theme": "材料成形",
+          "subTheme": "铸造"
+        }
+      ]
+    },
+    {
+      "id": 1011547669,
+      "questionType": 14,
+      "questionTypeName": "判断题",
+      "content": "为提高铸件的强度，铸件应尽量处于下箱。 （ ）",
+      "optionDtos": [
+        {
+          "id": 732098191,
+          "sort": 1,
+          "content": "对",
+          "isCorrect": 0
+        },
+        {
+          "id": 732098192,
+          "sort": 2,
+          "content": "错",
+          "isCorrect": 1
+        }
+      ],
+      "analysis": "",
+      "childQuestionDtos": null,
+      "nodes": [
+        {
+          "knowledgeId": "2014181994008113152",
+          "name": "精密铸造系统",
+          "theme": "材料成形",
+          "subTheme": "铸造"
+        }
+      ]
+    },
+    {
+      "id": 1014504457,
+      "questionType": 14,
+      "questionTypeName": "判断题",
+      "content": "工程训练的目标是使学生具备独立承担工程项目的能力。",
+      "optionDtos": [
+        {
+          "id": 742363360,
+          "sort": 1,
+          "content": "对",
+          "isCorrect": 1
+        },
+        {
+          "id": 742363361,
+          "sort": 2,
+          "content": "错",
+          "isCorrect": 0
+        }
+      ],
+      "analysis": "工程训练不仅提升技能，也培养独立完成项目的综合能力。",
+      "childQuestionDtos": null,
+      "nodes": [
+        {
+          "knowledgeId": "2007693907248009216",
+          "name": "工程训练概述",
+          "theme": "工程概论",
+          "subTheme": ""
+        }
+      ]
+    },
+    {
+      "id": 1011430310,
+      "questionType": 14,
+      "questionTypeName": "判断题",
+      "content": "要求内孔加工到直径Φ50，经镗孔后测得直径为Φ49mm，说明还有余量，应再横向进给1mm。 （ ）",
+      "optionDtos": [
+        {
+          "id": 731703511,
+          "sort": 1,
+          "content": "对",
+          "isCorrect": 0
+        },
+        {
+          "id": 731703512,
+          "sort": 2,
+          "content": "错",
+          "isCorrect": 1
+        }
+      ],
+      "analysis": "",
+      "childQuestionDtos": null,
+      "nodes": [
+        {
+          "knowledgeId": "2014181937410174976",
+          "name": "工件的安装",
+          "theme": "切削加工",
+          "subTheme": "机械加工 > 车削"
+        }
+      ]
+    },
+    {
+      "id": 1011549420,
+      "questionType": 14,
+      "questionTypeName": "判断题",
+      "content": "拆卸零件的顺序应与装配零件的顺序正好相反。 （ ）",
+      "optionDtos": [
+        {
+          "id": 732103674,
+          "sort": 1,
+          "content": "对",
+          "isCorrect": 1
+        },
+        {
+          "id": 732103675,
+          "sort": 2,
+          "content": "错",
+          "isCorrect": 0
+        }
+      ],
+      "analysis": "",
+      "childQuestionDtos": null,
+      "nodes": [
+        {
+          "knowledgeId": "2014181994360434688",
+          "name": "装配概述",
+          "theme": "装配",
+          "subTheme": ""
+        }
+      ]
+    },
+    {
+      "id": 1011549417,
+      "questionType": 14,
+      "questionTypeName": "判断题",
+      "content": "装配分组件装配、部件装配、总装配。 （ ）",
+      "optionDtos": [
+        {
+          "id": 732103668,
+          "sort": 1,
+          "content": "对",
+          "isCorrect": 1
+        },
+        {
+          "id": 732103669,
+          "sort": 2,
+          "content": "错",
+          "isCorrect": 0
+        }
+      ],
+      "analysis": "",
+      "childQuestionDtos": null,
+      "nodes": [
+        {
+          "knowledgeId": "2014181994360434688",
+          "name": "装配概述",
+          "theme": "装配",
+          "subTheme": ""
+        }
+      ]
+    },
+    {
+      "id": 1011549427,
+      "questionType": 1,
+      "questionTypeName": "单选题",
+      "content": "拆卸部件或组件时应依照（ ）。",
+      "optionDtos": [
+        {
+          "id": 732103690,
+          "sort": 1,
+          "content": "从外部到内部，从上部到下部的次序依次拆卸",
+          "isCorrect": 1
+        },
+        {
+          "id": 732103691,
+          "sort": 2,
+          "content": "从内部到外部，从上部到下部的次序依次拆卸",
+          "isCorrect": 0
+        },
+        {
+          "id": 732103692,
+          "sort": 3,
+          "content": "先易后难折卸组件或零件",
+          "isCorrect": 0
+        }
+      ],
+      "analysis": "",
+      "childQuestionDtos": null,
+      "nodes": [
+        {
+          "knowledgeId": "2014181994360434688",
+          "name": "装配概述",
+          "theme": "装配",
+          "subTheme": ""
+        }
+      ]
+    },
+    {
+      "id": 1011541441,
+      "questionType": 14,
+      "questionTypeName": "判断题",
+      "content": "钻孔和攻丝一样也需要钻头倒转以利排屑。 （ ）",
+      "optionDtos": [
+        {
+          "id": 732078263,
+          "sort": 1,
+          "content": "对",
+          "isCorrect": 1
+        },
+        {
+          "id": 732078264,
+          "sort": 2,
+          "content": "错",
+          "isCorrect": 0
+        }
+      ],
+      "analysis": "",
+      "childQuestionDtos": null,
+      "nodes": [
+        {
+          "knowledgeId": "2014181959488991232",
+          "name": "孔加工",
+          "theme": "切削加工",
+          "subTheme": "钳工"
         }
       ]
     }

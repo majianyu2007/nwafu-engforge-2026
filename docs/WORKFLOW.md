@@ -16,10 +16,10 @@ nwafu-engforge-2026/
 │   └── q-images/                    # 本地镜像的 5 张题干配图 PNG（作业 4 张 + 掌握度 1 张）
 ├── raw/
 │   ├── homeworks-sanitized.json     # 脱敏后的 11 项作业原始接口数据（不含学生隐私）
-│   └── mastery-sanitized.json       # 脱敏后的 91 知识点掌握度题库原始数据（967 题，不含学生隐私）
+│   └── mastery-sanitized.json       # 脱敏后的 91 知识点掌握度题库原始数据（982 题，不含学生隐私）
 ├── data/
 │   ├── questions.json               # 清洗构建后的 297 题作业静态题库
-│   ├── mastery-questions.json       # 清洗构建后的 967 题全课掌握度静态题库
+│   ├── mastery-questions.json       # 清洗构建后的 982 题全课掌握度静态题库
 │   ├── ocs-config.json              # OCS 完整离线版配置（data: 本地回显，0 安全警告）
 │   └── ocs-config-online.json       # OCS 在线精简版配置（逐题请求本站 questions.json，约 2 KB）
 ├── userscript/
@@ -146,7 +146,7 @@ node scripts/analyze-homeworks.mjs
    - 内置安全监测，遇到滑块验证码（`.yidun_popup` 等）或身份认证/学习习惯弹窗立即暂停保存断点并提示人工处理，绝不绕过任何验证。
 2. **阶段 2 — 知识点掌握度小测验（`knowledgeStudy` → `learnPage` → `masteryHistory` → `studentexamcomh5` → `point`）**：
    - 课程掌握度由 11 项章节作业（覆盖 54 个节点）与知识点小测验共同计算，智慧树 BKT/IRT 模型在单次全对时收敛至 **96%–98%**。
-   - 脚本直连 `data/questions.json`（297 题）+ `data/mastery-questions.json`（967 题，合并 1,071 道唯一题），首轮即可 100% 命中全对拉满，无需在用户本地维护持久化探测库；对 Vue 2 Element UI 多选框强制 `≥ 240ms` 间隔避免 `v-model` 竞态丢选。
+   - 脚本直连 `data/questions.json`（297 题）+ `data/mastery-questions.json`（982 题，合并 1,086 道唯一题），首轮即可 100% 命中全对拉满，无需在用户本地维护持久化探测库；对 Vue 2 Element UI 多选框强制 `≥ 240ms` 间隔避免 `v-model` 竞态丢选。
 3. **阶段 3 — 章节测验全自动连刷（`taskAndExam` → `testDetail` → `examloop`）**：
    - 动态识别当前账号所有剩余未完成章节作业（不硬编码数量），通过拦截 `unsafeWindow.open` 同标签进入作答页，按用户配置的随机拟真节奏作答。
    - 内置 **保满分安全阀**：仅当本卷 100% 命中题库且页面答题进度为 100% 时，才在用户勾选知情同意后自动点击提交与确认弹窗；任何未命中均立刻暂停保存断点待人工核对。
@@ -157,7 +157,7 @@ node scripts/analyze-homeworks.mjs
 # 1. 从脱敏原始数据重新生成全部静态题库与双模式 OCS 配置
 node scripts/build-data.mjs
 
-# 2. 运行全量校验（隐私脱敏、清洗规则、OCS 安全扫描 0 警告、297/297 题双模式 OCS 仿真、967 题掌握度库、配图与脚本语法）
+# 2. 运行全量校验（隐私脱敏、清洗规则、OCS 安全扫描 0 警告、297/297 题双模式 OCS 仿真、982 题掌握度库、配图与脚本语法）
 node scripts/verify-all.mjs
 
 # 3. 组卷与题号法证分析

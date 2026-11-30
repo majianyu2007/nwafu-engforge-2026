@@ -3,16 +3,16 @@
     "project": "EngForge",
     "course": "西北农林科技大学 · 2026 年 11 月开展的工程训练智慧树课程",
     "platform": "知到智慧树新形态课程知识点掌握度测验 (studentexamcomh5.zhihuishu.com)",
-    "generatedAt": "2026-11-29",
+    "generatedAt": "2026-11-30",
     "totalNodes": 91,
     "nonExemptNodes": 68,
-    "totalQuestions": 967,
-    "netNewQuestions": 774,
+    "totalQuestions": 982,
+    "netNewQuestions": 789,
     "cleanedQuestions": 14,
     "typeTotals": {
-      "single": 441,
+      "single": 444,
       "multiple": 14,
-      "judgement": 282,
+      "judgement": 294,
       "completion": 230
     }
   },
@@ -29790,6 +29790,461 @@
       ],
       "answers": [
         "提升学生操作技能和安全意识"
+      ],
+      "inHomeworkBank": false
+    },
+    {
+      "id": 1014504459,
+      "module": "工程概论",
+      "node": "工业系统构成",
+      "nodes": [
+        "工业系统构成"
+      ],
+      "type": "judgement",
+      "typeName": "判断题",
+      "title": "所有的工业系统都必须包含自动化生产线。",
+      "images": [],
+      "localImages": [],
+      "options": [
+        {
+          "label": "A",
+          "text": "对",
+          "isCorrect": false
+        },
+        {
+          "label": "B",
+          "text": "错",
+          "isCorrect": true
+        }
+      ],
+      "answers": [
+        "错"
+      ],
+      "inHomeworkBank": false
+    },
+    {
+      "id": 1014504458,
+      "module": "工程概论",
+      "node": "现代工程体系",
+      "nodes": [
+        "现代工程体系"
+      ],
+      "type": "judgement",
+      "typeName": "判断题",
+      "title": "现代工程体系与传统工程体系最大的不同在于更加注重跨学科融合。",
+      "images": [],
+      "localImages": [],
+      "options": [
+        {
+          "label": "A",
+          "text": "对",
+          "isCorrect": true
+        },
+        {
+          "label": "B",
+          "text": "错",
+          "isCorrect": false
+        }
+      ],
+      "answers": [
+        "对"
+      ],
+      "inHomeworkBank": false
+    },
+    {
+      "id": 1014504456,
+      "module": "工程概论",
+      "node": "工程、科学、技术",
+      "nodes": [
+        "工程、科学、技术"
+      ],
+      "type": "judgement",
+      "typeName": "判断题",
+      "title": "技术是科学理论的直接应用，工程则是技术的具体实现过程。",
+      "images": [],
+      "localImages": [],
+      "options": [
+        {
+          "label": "A",
+          "text": "对",
+          "isCorrect": true
+        },
+        {
+          "label": "B",
+          "text": "错",
+          "isCorrect": false
+        }
+      ],
+      "answers": [
+        "对"
+      ],
+      "inHomeworkBank": false
+    },
+    {
+      "id": 1014504460,
+      "module": "工程概论",
+      "node": "工程与科技的关系",
+      "nodes": [
+        "工程与科技的关系"
+      ],
+      "type": "judgement",
+      "typeName": "判断题",
+      "title": "工程与科技是密不可分的，科技进步会直接推动工程的发展。",
+      "images": [],
+      "localImages": [],
+      "options": [
+        {
+          "label": "A",
+          "text": "对",
+          "isCorrect": true
+        },
+        {
+          "label": "B",
+          "text": "错",
+          "isCorrect": false
+        }
+      ],
+      "answers": [
+        "对"
+      ],
+      "inHomeworkBank": false
+    },
+    {
+      "id": 1011430346,
+      "module": "切削加工",
+      "node": "车削加工",
+      "nodes": [
+        "车削加工"
+      ],
+      "type": "single",
+      "typeName": "单选题",
+      "title": "中心架和跟刀架主要用于（ ）。",
+      "images": [],
+      "localImages": [],
+      "options": [
+        {
+          "label": "A",
+          "text": "复杂零件的车削",
+          "isCorrect": false
+        },
+        {
+          "label": "B",
+          "text": "细长轴的车削",
+          "isCorrect": true
+        },
+        {
+          "label": "C",
+          "text": "长锥体的车削",
+          "isCorrect": false
+        },
+        {
+          "label": "D",
+          "text": "深内孔的镗削",
+          "isCorrect": false
+        }
+      ],
+      "answers": [
+        "细长轴的车削"
+      ],
+      "inHomeworkBank": false
+    },
+    {
+      "id": 1011430339,
+      "module": "切削加工",
+      "node": "车削刀具",
+      "nodes": [
+        "车削刀具"
+      ],
+      "type": "single",
+      "typeName": "单选题",
+      "title": "外圆车刀的主切削刃是（ ）。",
+      "images": [],
+      "localImages": [],
+      "options": [
+        {
+          "label": "A",
+          "text": "直线",
+          "isCorrect": true
+        },
+        {
+          "label": "B",
+          "text": "曲线",
+          "isCorrect": false
+        },
+        {
+          "label": "C",
+          "text": "直线曲线均可",
+          "isCorrect": false
+        }
+      ],
+      "answers": [
+        "直线"
+      ],
+      "inHomeworkBank": false
+    },
+    {
+      "id": 1011547667,
+      "module": "材料成形",
+      "node": "砂型铸造",
+      "nodes": [
+        "砂型铸造"
+      ],
+      "type": "judgement",
+      "typeName": "判断题",
+      "title": "型砂的强度，是指型砂抵抗外力破坏的能力。 （ ）",
+      "images": [],
+      "localImages": [],
+      "options": [
+        {
+          "label": "A",
+          "text": "对",
+          "isCorrect": false
+        },
+        {
+          "label": "B",
+          "text": "错",
+          "isCorrect": true
+        }
+      ],
+      "answers": [
+        "错"
+      ],
+      "inHomeworkBank": false
+    },
+    {
+      "id": 1015147743,
+      "module": "材料成形",
+      "node": "落砂、清理、检验及常见缺陷",
+      "nodes": [
+        "落砂、清理、检验及常见缺陷"
+      ],
+      "type": "judgement",
+      "typeName": "判断题",
+      "title": "落砂是指将铸件从焙烧后的型壳中分离出来的工序。（ ）",
+      "images": [],
+      "localImages": [],
+      "options": [
+        {
+          "label": "A",
+          "text": "对",
+          "isCorrect": true
+        },
+        {
+          "label": "B",
+          "text": "错",
+          "isCorrect": false
+        }
+      ],
+      "answers": [
+        "对"
+      ],
+      "inHomeworkBank": false
+    },
+    {
+      "id": 1011547669,
+      "module": "材料成形",
+      "node": "精密铸造系统",
+      "nodes": [
+        "精密铸造系统"
+      ],
+      "type": "judgement",
+      "typeName": "判断题",
+      "title": "为提高铸件的强度，铸件应尽量处于下箱。 （ ）",
+      "images": [],
+      "localImages": [],
+      "options": [
+        {
+          "label": "A",
+          "text": "对",
+          "isCorrect": false
+        },
+        {
+          "label": "B",
+          "text": "错",
+          "isCorrect": true
+        }
+      ],
+      "answers": [
+        "错"
+      ],
+      "inHomeworkBank": false
+    },
+    {
+      "id": 1014504457,
+      "module": "工程概论",
+      "node": "工程训练概述",
+      "nodes": [
+        "工程训练概述"
+      ],
+      "type": "judgement",
+      "typeName": "判断题",
+      "title": "工程训练的目标是使学生具备独立承担工程项目的能力。",
+      "images": [],
+      "localImages": [],
+      "options": [
+        {
+          "label": "A",
+          "text": "对",
+          "isCorrect": true
+        },
+        {
+          "label": "B",
+          "text": "错",
+          "isCorrect": false
+        }
+      ],
+      "answers": [
+        "对"
+      ],
+      "inHomeworkBank": false
+    },
+    {
+      "id": 1011430310,
+      "module": "切削加工",
+      "node": "工件的安装",
+      "nodes": [
+        "工件的安装"
+      ],
+      "type": "judgement",
+      "typeName": "判断题",
+      "title": "要求内孔加工到直径Φ50，经镗孔后测得直径为Φ49mm，说明还有余量，应再横向进给1mm。 （ ）",
+      "images": [],
+      "localImages": [],
+      "options": [
+        {
+          "label": "A",
+          "text": "对",
+          "isCorrect": false
+        },
+        {
+          "label": "B",
+          "text": "错",
+          "isCorrect": true
+        }
+      ],
+      "answers": [
+        "错"
+      ],
+      "inHomeworkBank": false
+    },
+    {
+      "id": 1011549420,
+      "module": "装配",
+      "node": "装配概述",
+      "nodes": [
+        "装配概述"
+      ],
+      "type": "judgement",
+      "typeName": "判断题",
+      "title": "拆卸零件的顺序应与装配零件的顺序正好相反。 （ ）",
+      "images": [],
+      "localImages": [],
+      "options": [
+        {
+          "label": "A",
+          "text": "对",
+          "isCorrect": true
+        },
+        {
+          "label": "B",
+          "text": "错",
+          "isCorrect": false
+        }
+      ],
+      "answers": [
+        "对"
+      ],
+      "inHomeworkBank": false
+    },
+    {
+      "id": 1011549417,
+      "module": "装配",
+      "node": "装配概述",
+      "nodes": [
+        "装配概述"
+      ],
+      "type": "judgement",
+      "typeName": "判断题",
+      "title": "装配分组件装配、部件装配、总装配。 （ ）",
+      "images": [],
+      "localImages": [],
+      "options": [
+        {
+          "label": "A",
+          "text": "对",
+          "isCorrect": true
+        },
+        {
+          "label": "B",
+          "text": "错",
+          "isCorrect": false
+        }
+      ],
+      "answers": [
+        "对"
+      ],
+      "inHomeworkBank": false
+    },
+    {
+      "id": 1011549427,
+      "module": "装配",
+      "node": "装配概述",
+      "nodes": [
+        "装配概述"
+      ],
+      "type": "single",
+      "typeName": "单选题",
+      "title": "拆卸部件或组件时应依照（ ）。",
+      "images": [],
+      "localImages": [],
+      "options": [
+        {
+          "label": "A",
+          "text": "从外部到内部，从上部到下部的次序依次拆卸",
+          "isCorrect": true
+        },
+        {
+          "label": "B",
+          "text": "从内部到外部，从上部到下部的次序依次拆卸",
+          "isCorrect": false
+        },
+        {
+          "label": "C",
+          "text": "先易后难折卸组件或零件",
+          "isCorrect": false
+        }
+      ],
+      "answers": [
+        "从外部到内部，从上部到下部的次序依次拆卸"
+      ],
+      "inHomeworkBank": false
+    },
+    {
+      "id": 1011541441,
+      "module": "切削加工",
+      "node": "孔加工",
+      "nodes": [
+        "孔加工"
+      ],
+      "type": "judgement",
+      "typeName": "判断题",
+      "title": "钻孔和攻丝一样也需要钻头倒转以利排屑。 （ ）",
+      "images": [],
+      "localImages": [],
+      "options": [
+        {
+          "label": "A",
+          "text": "对",
+          "isCorrect": true
+        },
+        {
+          "label": "B",
+          "text": "错",
+          "isCorrect": false
+        }
+      ],
+      "answers": [
+        "对"
       ],
       "inHomeworkBank": false
     }
