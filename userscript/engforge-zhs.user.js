@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         EngForge 2026 工程训练智慧树自动答题
 // @namespace    https://mjy.js.org/nwafu-engforge-2026/
-// @version      2.1.1
+// @version      2.1.2
 // @description  面向西北农林科技大学 2026 年 11 月开展的工程训练智慧树课程：内置全课静态题库（1,071 题覆盖 11 项作业与 91 个知识点），支持一键全自动托管（自动刷必学课 → 章节测验满分连刷 → 补齐剩余掌握度小测验）与跨刷新/重启断点续做。
 // @author       majianyu2007
 // @homepageURL  https://mjy.js.org/nwafu-engforge-2026/
@@ -24,7 +24,7 @@
 (function () {
   'use strict';
 
-  const VERSION = '2.1.1';
+  const VERSION = '2.1.2';
   const HW_BANK_URL = 'https://mjy.js.org/nwafu-engforge-2026/data/questions.json';
   const MASTERY_BANK_URL = 'https://mjy.js.org/nwafu-engforge-2026/data/mastery-questions.json';
   const HOMEPAGE_URL = 'https://mjy.js.org/nwafu-engforge-2026/';
@@ -480,17 +480,38 @@
   const nativeInputSetter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')?.set;
   const nativeTextareaSetter = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value')?.set;
 
-  function setInputValue(input, value) {
+  function setInputValue(input, value, { triggerKeyup = true, blurAfter = false } = {}) {
+    const str = String(value ?? '');
+    try { input.focus(); } catch {}
     const setter = input.tagName === 'TEXTAREA' ? nativeTextareaSetter : nativeInputSetter;
-    if (setter) setter.call(input, value);
-    else input.value = value;
+    if (setter) setter.call(input, str);
+    else input.value = str;
     try {
+      Reflect.set(input, 'composing', false);
       Reflect.set(input, 'composition', true);
     } catch {
       // ignore
     }
-    input.dispatchEvent(new Event('input', { bubbles: true }));
+    try {
+      input.dispatchEvent(new InputEvent('input', { bubbles: true, cancelable: true, data: str, inputType: 'insertText' }));
+    } catch {
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    }
     input.dispatchEvent(new Event('change', { bubbles: true }));
+    if (triggerKeyup) {
+      const lastChar = str.slice(-1) || 'a';
+      const keyOpts = { bubbles: true, cancelable: true, key: lastChar, keyCode: 65, which: 65 };
+      try {
+        input.dispatchEvent(new KeyboardEvent('keydown', keyOpts));
+        input.dispatchEvent(new KeyboardEvent('keyup', keyOpts));
+      } catch {
+        input.dispatchEvent(new Event('keyup', { bubbles: true }));
+      }
+    }
+    if (blurAfter) {
+      try { input.dispatchEvent(new FocusEvent('blur', { bubbles: true })); } catch {}
+      try { input.blur(); } catch {}
+    }
   }
 
   function matchChoiceOptionIndices(answers, optionTexts) {
@@ -1348,8 +1369,10 @@
 
     return new Promise((resolve) => {
       let settled = false;
+      let completing = false;
       let lastTime = video.currentTime || 0;
-      let lastProgressAt = Date.now();
+      let prevTickAt = Date.now();
+      let stalledActiveMs = 0;
       let tickCount = 0;
       let stopTicker = null;
 
@@ -1368,18 +1391,74 @@
         resolve(result);
       };
 
+      const isResourceMarkedFinished = () => {
+        const fresh = scanRequiredResourcesOnLearnPage();
+        const found = fresh.find((r) => r.key === resource.key);
+        return found ? Boolean(found.finished) : null;
+      };
+
+      const waitUntilVisibleOrCancelled = () => new Promise((resVis) => {
+        if (!document.hidden || settled || isCancelled()) { resVis(); return; }
+        let done = false;
+        const cleanup = () => {
+          if (done) return;
+          done = true;
+          document.removeEventListener('visibilitychange', onWake);
+          clearInterval(chk);
+          resVis();
+        };
+        const onWake = () => { if (!document.hidden) cleanup(); };
+        const chk = setInterval(() => {
+          if (!document.hidden || settled || isCancelled()) cleanup();
+        }, 1000);
+        document.addEventListener('visibilitychange', onWake);
+      });
+
       const checkCompleted = async (curVideo) => {
-        if (settled) return;
+        if (settled || completing) return;
+        completing = true;
+        if (stopTicker) try { stopTicker(); stopTicker = null; } catch {}
         onProgress(100);
-        onStatus(`✓ 「${resource.title}」播放完成，等待服务端同步进度…`);
-        // Critical: Zhihuishu onComplete fires setReport() async without awaiting before list refresh; wait 2.6s for server commit
-        setTimeout(() => finish({ ok: true }), 2600);
+        onStatus(`✓ 「${resource.title}」播放完成，等待平台同步进度…`);
+        // Zhihuishu onComplete emits playFinished -> va() async; wait 3.2s for server commit & badge refresh
+        await sleep(3200);
+        if (settled) return;
+        if (isCancelled()) { finish({ ok: false, stopped: true }); return; }
+
+        let marked = isResourceMarkedFinished();
+        if (marked === false) {
+          // Give one extra 2.4s window in case network refresh is slow
+          await sleep(2400);
+          if (settled) return;
+          if (isCancelled()) { finish({ ok: false, stopped: true }); return; }
+          marked = isResourceMarkedFinished();
+        }
+
+        if (marked === false) {
+          // Video ended in background/lock-screen while Zhihuishu's 10s setReport timer was frozen by OS!
+          if (document.hidden) {
+            onStatus(`「${resource.title}」播完但锁屏期间平台暂停了计时，解锁屏幕后将自动补播…`);
+            onLog(`⚠ 「${resource.title}」锁屏期间播完但计时未满，等待解锁屏幕后自动补播`, false);
+            await waitUntilVisibleOrCancelled();
+            if (settled) return;
+            if (isCancelled()) { finish({ ok: false, stopped: true }); return; }
+            await sleep(1200);
+            if (isResourceMarkedFinished() === true) {
+              finish({ ok: true, verified: true });
+              return;
+            }
+          }
+          finish({ ok: false, incompleteAfterEnd: true });
+          return;
+        }
+
+        finish({ ok: true, verified: marked === true });
         void curVideo;
       };
 
       // Reactive OCS-style immediate auto-resume whenever browser/player pauses playback
       const onVideoPause = () => {
-        if (settled || isCancelled() || video.ended) return;
+        if (settled || completing || isCancelled() || video.ended) return;
         const gate = detectBlockingGate();
         if (gate) {
           onBlocked(gate);
@@ -1387,7 +1466,7 @@
           return;
         }
         setTimeout(() => {
-          if (settled || isCancelled() || video.ended) return;
+          if (settled || completing || isCancelled() || video.ended) return;
           const v = document.querySelector('#videoContStudy video, .video-player-wrapper video, video') || video;
           if (v && v.paused && !v.ended) {
             tryResumeVideoPlayback(v, appliedRate, playState);
@@ -1400,22 +1479,30 @@
       };
 
       const onVideoStalled = () => {
-        if (settled || isCancelled() || video.ended) return;
+        if (settled || completing || isCancelled() || video.ended) return;
         setTimeout(() => {
-          if (settled || isCancelled() || video.ended) return;
+          if (settled || completing || isCancelled() || video.ended) return;
           tryResumeVideoPlayback(video, appliedRate, playState);
         }, 800);
       };
 
       const onVisChange = () => {
-        if (settled || isCancelled()) return;
-        if (!document.hidden) acquireWakeLock();
-        // Proactively resume after tab switch in case browser/player paused on blur/visibilitychange
+        if (settled || completing || isCancelled()) return;
+        if (!document.hidden) {
+          // Returning from OS lock screen or background tab: reset stall timer & re-acquire wake lock
+          stalledActiveMs = 0;
+          prevTickAt = Date.now();
+          acquireWakeLock();
+        }
+        // Proactively resume after tab switch / unlock in case browser/player paused on blur/visibilitychange
         [300, 1200].forEach((delay) => {
           setTimeout(() => {
-            if (settled || isCancelled()) return;
+            if (settled || completing || isCancelled()) return;
             const v = document.querySelector('#videoContStudy video, .video-player-wrapper video, video') || video;
-            if (v && v.paused && !v.ended) {
+            if (!v) return;
+            if (v.ended || (Number.isFinite(v.duration) && v.duration > 0 && v.currentTime >= v.duration - 0.35)) {
+              checkCompleted(v);
+            } else if (v.paused) {
               tryResumeVideoPlayback(v, appliedRate, playState);
             }
           }, delay);
@@ -1444,7 +1531,11 @@
 
       // Web Worker 1s heartbeat (not throttled to 1/min in background tabs)
       stopTicker = createBackgroundTicker(1000, () => {
-        if (settled) return;
+        if (settled || completing) return;
+        const now = Date.now();
+        const tickDelta = now - prevTickAt;
+        prevTickAt = now;
+
         if (isCancelled()) {
           try { video.pause(); } catch {}
           finish({ ok: false, stopped: true });
@@ -1474,6 +1565,17 @@
           return;
         }
 
+        // If tickDelta > 5s, the OS slept or suspended timers (e.g. lock screen): reset stall counter and resume!
+        if (tickDelta > 5000) {
+          stalledActiveMs = 0;
+          if (!document.hidden) acquireWakeLock();
+          if (curVideo.paused && !curVideo.ended) {
+            tryResumeVideoPlayback(curVideo, appliedRate, playState);
+          }
+          tickCount++;
+          return;
+        }
+
         if (tickCount % 4 === 0 && Math.abs((curVideo.playbackRate || 1) - appliedRate) > 0.05) {
           applyOfficialVideoSpeed(curVideo, appliedRate, playState.mutedFallback);
         }
@@ -1483,12 +1585,13 @@
 
         if (Math.abs(cur - lastTime) >= 0.08) {
           lastTime = cur;
-          lastProgressAt = Date.now();
+          stalledActiveMs = 0;
         } else {
-          const stalledMs = Date.now() - lastProgressAt;
-          if (stalledMs >= 12000 && stalledMs < 14000) {
+          // Only accumulate active stall time while page is awake (do not falsely skip right after OS lock screen)
+          stalledActiveMs += document.hidden ? Math.min(tickDelta, 400) : tickDelta;
+          if (stalledActiveMs >= 12000 && stalledActiveMs < 14000) {
             tryResumeVideoPlayback(curVideo, appliedRate, playState);
-          } else if (stalledMs >= 60000) {
+          } else if (stalledActiveMs >= 60000) {
             onLog(`⚠ 视频「${resource.title}」连续 60 秒无进展，跳过继续`, false);
             finish({ ok: false, skipped: true });
             return;
@@ -1514,11 +1617,12 @@
       return { ok: true, count: 0 };
     }
 
-    // Track handled keys within this node session (prevents Zhihuishu async setReport race from re-playing finished videos!)
+    // Track handled keys within this node session + per-video retry count for lock-screen timer recovery
     const handledKeys = new Set();
+    const videoRetries = new Map();
     let doneCount = 0;
 
-    for (let guard = 0; guard < required.length + 4; guard++) {
+    for (let guard = 0; guard < required.length + 10; guard++) {
       if (isCancelled()) return { ok: false, stopped: true, count: doneCount };
       const gate = detectBlockingGate();
       if (gate) { onBlocked(gate); return { ok: false, blocked: true, count: doneCount }; }
@@ -1553,6 +1657,24 @@
         });
         if (vidRes.stopped) return { ok: false, stopped: true, count: doneCount };
         if (vidRes.blocked) return { ok: false, blocked: true, count: doneCount };
+
+        if (vidRes.incompleteAfterEnd) {
+          const tries = (videoRetries.get(next.key) || 0) + 1;
+          videoRetries.set(next.key, tries);
+          if (tries <= 2) {
+            onLog(`↻ 「${next.title}」播完但计时未满（锁屏会暂停平台计时），第 ${tries} 次自动补播…`, false);
+            const curV = document.querySelector('#videoContStudy video, .video-player-wrapper video, video');
+            if (curV) {
+              try { curV.currentTime = 0; } catch {}
+            }
+            await sleep(900);
+            continue;
+          }
+          onLog(`⚠ 「${next.title}」补播后仍未标记完成，先跳过继续下一项`, false);
+          handledKeys.add(next.key);
+          continue;
+        }
+
         handledKeys.add(next.key);
         if (vidRes.ok) {
           doneCount++;
@@ -3137,7 +3259,7 @@
           </div>
           <div class="ef-log" id="ef-lp-log"></div>
           <div class="ef-foot">
-            <span>后台保活运行 · 请勿最小化窗口</span>
+            <span>防息屏保活运行 · 锁屏会暂停平台计时</span>
             <a class="ef-link" href="${HOMEPAGE_URL}" target="_blank" rel="noopener">v${VERSION} ↗</a>
           </div>
         `
@@ -3534,6 +3656,20 @@
 
   // ---------- 3D. studentexamcomh5.zhihuishu.com/studentReviewTestOrExam/* ----------
 
+  function isElementVisibleInRoot(el, root) {
+    try {
+      let cur = el;
+      while (cur && cur !== root) {
+        const st = getComputedStyle(cur);
+        if (st.display === 'none' || st.visibility === 'hidden') return false;
+        cur = cur.parentElement;
+      }
+      return true;
+    } catch {
+      return true;
+    }
+  }
+
   function detectMasteryQuestionDom() {
     const root = document.querySelector('.questionContent');
     if (!root) return null;
@@ -3547,14 +3683,15 @@
     if (typeText.includes('单选')) type = 'single';
     else if (typeText.includes('多选')) type = 'multiple';
     else if (typeText.includes('判断')) type = 'judgement';
-    else if (typeText.includes('填空') || typeText.includes('问答')) type = 'completion';
+    else if (typeText.includes('填空') || typeText.includes('问答') || typeText.includes('简答') || typeText.includes('计算') || typeText.includes('分析')) type = 'completion';
 
     const sortMatch = typeText.match(/^(\d+)[.、．]/);
     const sortNum = sortMatch ? Number(sortMatch[1]) : null;
 
     const radioEls = Array.from(root.querySelectorAll('.radio-view li'));
     const checkboxEls = Array.from(root.querySelectorAll('.checkbox-views label.el-checkbox'));
-    const fillEls = Array.from(root.querySelectorAll('.fillAnswer input, .fillAnswer textarea'));
+    const rawFills = Array.from(root.querySelectorAll('.fillAnswer input, .fillAnswer textarea, .input-view input, .input-view textarea'));
+    const fillEls = Array.from(new Set(rawFills)).filter((el) => isElementVisibleInRoot(el, root));
 
     if (!type) {
       if (checkboxEls.length) type = 'multiple';
@@ -3570,6 +3707,47 @@
     const stem = el.querySelector('.stem, .preStyle');
     if (stem) return extractElementText(stem);
     return removeOptionPrefix(extractElementText(el));
+  }
+
+  function getMasterySheetItems() {
+    return Array.from(document.querySelectorAll('.font-sec-style-node'))
+      .filter((el) => /^\d+$/.test((el.textContent || '').trim()))
+      .map((btn, idx) => ({
+        idx,
+        sortNum: Number(btn.textContent.trim()),
+        btn,
+        answered: !btn.parentElement?.classList.contains('no-answer')
+      }));
+  }
+
+  function syncMasteryPreInputVue(fillEls, fillList) {
+    if (!fillEls.length) return;
+    try {
+      const host = fillEls[0].closest('.el-input, .el-textarea');
+      const vm = host?.__vue__?.$parent;
+      if (!vm) return;
+      if (Array.isArray(vm.preData) && typeof vm.keyups === 'function') {
+        let needsEmit = false;
+        for (let i = 0; i < Math.min(vm.preData.length, fillList.length); i++) {
+          const want = String(fillList[i] ?? '');
+          if (vm.preData[i] && vm.preData[i].content !== want) {
+            if (typeof vm.$set === 'function') vm.$set(vm.preData[i], 'content', want);
+            else vm.preData[i].content = want;
+            needsEmit = true;
+          }
+        }
+        // Always ensure PreInput emits chooseAnswer with the complete joined string
+        if (needsEmit || vm.$parent?.$parent?.userAnswer == null || vm.$parent?.$parent?.userAnswer === '') {
+          vm.keyups(vm.preData[fillEls.length - 1] || vm.preData[0], fillEls.length - 1);
+        }
+      } else if (typeof vm.keyup === 'function') {
+        const want = String(fillList[0] ?? '');
+        if (vm.preDatass !== want) vm.preDatass = want;
+        vm.keyup();
+      }
+    } catch {
+      // ignore Vue introspection errors; DOM events already fired
+    }
   }
 
   async function answerMasteryQuestion(allowFallback) {
@@ -3588,10 +3766,9 @@
       }
       if (!targetEl && allowFallback) { targetEl = dom.radioEls[0]; fallback = true; }
       if (!targetEl) return { ok: false, fallback: false, reason: '题库未命中', title: dom.titleText };
-      if (!targetEl.querySelector('i.checkedIcon')) {
-        targetEl.click();
-        await sleep(240);
-      }
+      // Always click targetEl on studentexamcomh5 (PreRadio click is idempotent and ensures chooseAnswer emits)
+      targetEl.click();
+      await sleep(240);
       return { ok: true, fallback, answerText: fallback ? '[兜底占位]' : answers.join(' / '), title: dom.titleText, blanks: 1 };
     }
 
@@ -3604,10 +3781,8 @@
       }
       if (!targetEl && allowFallback) { targetEl = dom.radioEls[0]; fallback = true; }
       if (!targetEl) return { ok: false, fallback: false, reason: '题库未命中', title: dom.titleText };
-      if (!targetEl.querySelector('i.checkedIcon')) {
-        targetEl.click();
-        await sleep(240);
-      }
+      targetEl.click();
+      await sleep(240);
       return { ok: true, fallback, answerText: fallback ? '[兜底占位]' : answers[0], title: dom.titleText, blanks: 1 };
     }
 
@@ -3633,17 +3808,67 @@
     if (dom.type === 'completion' && dom.fillEls.length) {
       let fillList = [];
       let fallback = false;
-      if (answers.length) fillList = dom.fillEls.length === 1 && answers.length > 1 ? [answers.join(' ')] : answers;
+      if (answers.length) {
+        if (dom.fillEls.length === 1 && answers.length > 1) {
+          fillList = [answers.join(' ')];
+        } else if (answers.length === dom.fillEls.length) {
+          fillList = answers.slice();
+        } else if (allowFallback) {
+          fillList = dom.fillEls.map((_, idx) => String(answers[idx] ?? '1').trim() || '1');
+          fallback = true;
+        }
+      }
       if (fillList.length !== dom.fillEls.length) {
         if (!allowFallback) return { ok: false, fallback: false, reason: '题库未命中填空', title: dom.titleText };
         fillList = dom.fillEls.map(() => '1');
         fallback = true;
       }
+      // Critical: studentexamcomh5 PreInput only emits chooseAnswer inside @keyup.native="keyups(item, index)" / "keyup()"
       for (let i = 0; i < dom.fillEls.length; i++) {
-        setInputValue(dom.fillEls[i], String(fillList[i] ?? ''));
-        await sleep(160);
+        setInputValue(dom.fillEls[i], String(fillList[i] ?? ''), { triggerKeyup: true, blurAfter: false });
+        await sleep(140);
+      }
+      await sleep(80);
+      const lastEl = dom.fillEls[dom.fillEls.length - 1];
+      if (lastEl) {
+        try {
+          lastEl.dispatchEvent(new KeyboardEvent('keyup', { bubbles: true, cancelable: true, key: 'a', keyCode: 65, which: 65 }));
+        } catch {
+          lastEl.dispatchEvent(new Event('keyup', { bubbles: true }));
+        }
+        try { lastEl.dispatchEvent(new FocusEvent('blur', { bubbles: true })); } catch {}
+        try { lastEl.blur(); } catch {}
+      }
+      syncMasteryPreInputVue(dom.fillEls, fillList);
+      await sleep(120);
+      const allNonEmpty = dom.fillEls.every((el) => (el.value || '').trim().length > 0);
+      if (!allNonEmpty) {
+        return { ok: false, fallback, reason: '填空写入校验失败', title: dom.titleText, blanks: dom.fillEls.length };
       }
       return { ok: true, fallback, answerText: fallback ? '[兜底占位]' : fillList.join(' | '), title: dom.titleText, blanks: dom.fillEls.length };
+    }
+
+    // Ultimate fallback in auto-submit mode for any unexpected widget shape
+    if (allowFallback) {
+      if (dom.radioEls.length) {
+        dom.radioEls[0].click();
+        await sleep(240);
+        return { ok: true, fallback: true, answerText: '[兜底占位]', title: dom.titleText, blanks: 1 };
+      }
+      if (dom.checkboxEls.length) {
+        (dom.checkboxEls[0].querySelector('.el-checkbox__input') || dom.checkboxEls[0]).click();
+        await sleep(260);
+        return { ok: true, fallback: true, answerText: '[兜底占位]', title: dom.titleText, blanks: 1 };
+      }
+      if (dom.fillEls.length) {
+        const fbList = dom.fillEls.map(() => '1');
+        for (let i = 0; i < dom.fillEls.length; i++) {
+          setInputValue(dom.fillEls[i], '1', { triggerKeyup: true, blurAfter: i === dom.fillEls.length - 1 });
+          await sleep(140);
+        }
+        syncMasteryPreInputVue(dom.fillEls, fbList);
+        return { ok: true, fallback: true, answerText: '[兜底占位]', title: dom.titleText, blanks: dom.fillEls.length };
+      }
     }
 
     return { ok: false, fallback: false, reason: `未识别题型：${dom.typeText}`, title: dom.titleText };
@@ -3663,38 +3888,65 @@
     return false;
   }
 
+  function hasMasteryUnansweredToast() {
+    const msgs = Array.from(document.querySelectorAll('.el-message, .el-message--warning, .el-message__content'));
+    return msgs.some((el) => {
+      try {
+        if (getComputedStyle(el).display === 'none') return false;
+      } catch {}
+      const t = (el.textContent || '').trim();
+      return /没有完成|未完成|未做完|还未做完/.test(t);
+    });
+  }
+
   async function submitMasteryQuiz(logFn) {
     const btn = document.querySelector('.reviewDone');
     if (!btn) return { ok: false, reason: '未找到提交按钮' };
     logFn('正在提交知识点小测验…', true);
+    const startHref = location.href;
     btn.click();
 
+    let clickedConfirm = false;
     const start = Date.now();
-    while (Date.now() - start < 5000) {
-      const visDialogs = Array.from(document.querySelectorAll('.el-dialog__wrapper, .el-message-box__wrapper'))
-        .filter((el) => getComputedStyle(el).display !== 'none');
-      for (const dlg of visDialogs) {
-        const confirmBtn = Array.from(dlg.querySelectorAll('button, span, div')).find((b) => {
-          if (b.children.length > 0) return false;
-          const t = (b.innerText || '').trim();
-          return t === '提交' || t === '确定' || t === '提交试卷';
-        });
-        if (confirmBtn) {
-          await sleep(350);
-          confirmBtn.click();
-          return { ok: true };
+    while (Date.now() - start < 7500) {
+      if (location.href !== startHref || !location.pathname.startsWith('/studentReviewTestOrExam/')) {
+        return { ok: true, navigated: true };
+      }
+      if (!clickedConfirm && hasMasteryUnansweredToast()) {
+        return { ok: false, reason: 'unanswered' };
+      }
+      if (!clickedConfirm) {
+        const visDialogs = Array.from(document.querySelectorAll('.el-dialog__wrapper, .el-message-box__wrapper'))
+          .filter((el) => getComputedStyle(el).display !== 'none');
+        for (const dlg of visDialogs) {
+          const confirmBtn = Array.from(dlg.querySelectorAll('button, span, div')).find((b) => {
+            if (b.children.length > 0) return false;
+            const t = (b.innerText || '').trim();
+            return t === '提交' || t === '确定' || t === '提交试卷';
+          });
+          if (confirmBtn) {
+            await sleep(350);
+            confirmBtn.click();
+            clickedConfirm = true;
+            break;
+          }
         }
       }
       await sleep(250);
     }
-    return { ok: true };
+
+    if (location.href !== startHref || !location.pathname.startsWith('/studentReviewTestOrExam/')) {
+      return { ok: true, navigated: true };
+    }
+    const stillUnanswered = getMasterySheetItems().some((it) => !it.answered);
+    return { ok: false, reason: stillUnanswered ? 'unanswered' : 'no-navigation' };
   }
 
   async function initMasteryQuizPage() {
     const ready = await waitForSelector('.questionContent', 15000);
     if (!ready) return;
     // Wait for Vue2 quiz sheet to hydrate so slow networks never race with "暂无试题"
-    await waitForSelector('.font-sec-style-node, .radio-view li, .checkbox-views label, .fillAnswer input', 15000);
+    await waitForSelector('.font-sec-style-node, .radio-view li, .checkbox-views label, .fillAnswer input, .input-view textarea', 15000);
 
     const pipe = getRunningPipeline('mastery');
     const ui = mountHud(
@@ -3744,6 +3996,51 @@
       }
     };
 
+    const switchToMasterySortNum = async (sortNum) => {
+      const items = getMasterySheetItems();
+      const target = items.find((it) => it.sortNum === sortNum);
+      if (!target) return false;
+      const curDom = detectMasteryQuestionDom();
+      if (curDom && curDom.sortNum === sortNum) return true;
+      const prevSig = curDom ? `${curDom.sortNum}|${curDom.titleText}` : '';
+      target.btn.click();
+      await waitForMasteryQuestionChange(prevSig);
+      return true;
+    };
+
+    const repairUnansweredQuestions = async (allowFallback, includeCurrent = false) => {
+      const curSort = detectMasteryQuestionDom()?.sortNum;
+      const missing = getMasterySheetItems().filter((it) => !it.answered && (includeCurrent || it.sortNum !== curSort));
+      if (!missing.length) return 0;
+
+      let repaired = 0;
+      for (const item of missing) {
+        if (stopRequested) break;
+        await switchToMasterySortNum(item.sortNum);
+        if (stopRequested) break;
+        const res = await answerMasteryQuestion(allowFallback);
+        if (res.ok) {
+          repaired++;
+          appendHudLog(logBox, `↻ 补填第 ${item.sortNum} 题：${String(res.answerText || '').slice(0, 34)}`, true);
+        } else {
+          appendHudLog(logBox, `⚠ 第 ${item.sortNum} 题仍未命中：${res.reason}`, false);
+        }
+        await sleep(360);
+      }
+
+      // Navigate to another question once so Zhihuishu triggers saveAnswer() for the last repaired item
+      const allItems = getMasterySheetItems();
+      if (!stopRequested && allItems.length > 1) {
+        const curNow = detectMasteryQuestionDom()?.sortNum;
+        const other = allItems.find((it) => it.sortNum !== curNow);
+        if (other) {
+          await switchToMasterySortNum(other.sortNum);
+          await sleep(450);
+        }
+      }
+      return repaired;
+    };
+
     const runMasteryQuiz = async (autoSubmit) => {
       running = true;
       stopRequested = false;
@@ -3757,10 +4054,8 @@
       const minMs = (curPipe?.config?.masteryMinSec || 1.0) * 1000;
       const maxMs = (curPipe?.config?.masteryMaxSec || 2.4) * 1000;
 
-      const sheetBtns = Array.from(document.querySelectorAll('.font-sec-style-node')).filter((el) =>
-        /^\d+$/.test((el.textContent || '').trim())
-      );
-      const total = sheetBtns.length;
+      const sheetItems = getMasterySheetItems();
+      const total = sheetItems.length;
       let done = 0;
       let hits = 0;
       let fallbacks = 0;
@@ -3775,17 +4070,9 @@
       try {
         for (let i = 0; i < (total || 1); i++) {
           if (stopRequested) break;
-          const btns = Array.from(document.querySelectorAll('.font-sec-style-node')).filter((el) =>
-            /^\d+$/.test((el.textContent || '').trim())
-          );
-          if (btns[i]) {
-            const curDom = detectMasteryQuestionDom();
-            const targetSort = Number(btns[i].textContent.trim());
-            if (!curDom || curDom.sortNum !== targetSort) {
-              const prevSig = curDom ? `${curDom.sortNum}|${curDom.titleText}` : '';
-              btns[i].click();
-              await waitForMasteryQuestionChange(prevSig);
-            }
+          const itemsNow = getMasterySheetItems();
+          if (itemsNow[i]) {
+            await switchToMasterySortNum(itemsNow[i].sortNum);
           }
           if (stopRequested) break;
 
@@ -3816,12 +4103,72 @@
           return;
         }
 
-        await sleep(650);
+        await sleep(550);
+        // Check if any earlier question failed to save (still marked no-answer on the sheet) and auto-repair it
+        await repairUnansweredQuestions(autoSubmit, false);
+        if (stopRequested) {
+          statusEl.textContent = '已暂停并保存断点。';
+          return;
+        }
+
         if (autoSubmit) {
-          statusEl.textContent = `已完成 ${done} 题（命中 ${hits}），正在提交…`;
-          await submitMasteryQuiz((m, ok) => appendHudLog(logBox, m, ok));
+          let submitted = false;
+          for (let attempt = 1; attempt <= 3; attempt++) {
+            if (stopRequested) break;
+            statusEl.textContent = attempt === 1
+              ? `已完成 ${done} 题（命中 ${hits}），正在提交…`
+              : `正在进行第 ${attempt} 次补全提交…`;
+            const subRes = await submitMasteryQuiz((m, ok) => appendHudLog(logBox, m, ok));
+            if (subRes.ok) {
+              submitted = true;
+              break;
+            }
+            if (attempt < 3) {
+              appendHudLog(logBox, `⚠ 平台提示仍有未完成题目，自动定位补填（第 ${attempt} 轮）…`, false);
+              await repairUnansweredQuestions(true, true);
+              await sleep(500);
+            }
+          }
+
+          if (!submitted && !stopRequested) {
+            const latestPipe = getRunningPipeline('mastery');
+            const ms = latestPipe?.mastery || {};
+            const failedTitle = ms.currentNode?.title || '当前知识点';
+            appendHudLog(logBox, `⚠ 「${failedTitle}」未能自动交卷，已跳过并继续下一项`, false);
+            statusEl.textContent = '本卷存在无法自动提交的题目，3 秒后跳过并继续下一项…';
+            if (latestPipe) {
+              if (latestPipe.scope === 'single-mastery') {
+                pausePipeline('error', `「${failedTitle}」存在未完成题目无法自动交卷，请手动检查后提交。`);
+              } else {
+                const nextSkipped = Array.from(new Set([...(ms.skippedNodes || []), failedTitle]));
+                savePipeline({
+                  ...latestPipe,
+                  mastery: { ...ms, skippedNodes: nextSkipped, currentNode: null, tempAnswers: {} }
+                });
+                await sleep(2500);
+                if (!stopRequested && ms.returnUrl) location.href = ms.returnUrl;
+              }
+            }
+          }
         } else {
-          statusEl.textContent = `全部完成：共 ${done} 题，命中 ${hits} 题。核对后可点击右上「提交作业」。`;
+          // In manual mode, if total > 1 and current last question hasn't been committed to sheet yet, save it cleanly
+          const curSortNow = detectMasteryQuestionDom()?.sortNum;
+          const curSheetItem = getMasterySheetItems().find((it) => it.sortNum === curSortNow);
+          if (total > 1 && curSheetItem && !curSheetItem.answered) {
+            const prevItem = getMasterySheetItems().find((it) => it.sortNum !== curSortNow);
+            if (prevItem) {
+              await switchToMasterySortNum(prevItem.sortNum);
+              await sleep(300);
+              await switchToMasterySortNum(curSortNow);
+            }
+          }
+          const remaining = getMasterySheetItems().filter((it) => !it.answered);
+          if (remaining.length > 0) {
+            const nums = remaining.map((it) => `第 ${it.sortNum} 题`).join('、');
+            statusEl.textContent = `已完成 ${done} 题，仍有 ${remaining.length} 题未保存（${nums}），请补填后点击右上「提交作业」。`;
+          } else {
+            statusEl.textContent = `全部完成：共 ${done} 题，命中 ${hits} 题（已全部保存）。核对后可点击右上「提交作业」。`;
+          }
         }
       } finally {
         running = false;
