@@ -7,7 +7,7 @@
 - **全课掌握度静态题库 JSON（967 题）**：`https://mjy.js.org/nwafu-engforge-2026/data/mastery-questions.json`
 - **OCS 题库配置（完整离线版）**：`https://mjy.js.org/nwafu-engforge-2026/data/ocs-config.json`
 - **OCS 题库配置（在线精简版）**：`https://mjy.js.org/nwafu-engforge-2026/data/ocs-config-online.json`
-- **独立全自动脚本（v2.1.3）**：`https://mjy.js.org/nwafu-engforge-2026/userscript/engforge-zhs.user.js`
+- **独立全自动脚本（v2.1.4）**：`https://mjy.js.org/nwafu-engforge-2026/userscript/engforge-zhs.user.js`
 - **开发与复用指南**：[docs/WORKFLOW.md](./docs/WORKFLOW.md)
 
 ## 题库概览

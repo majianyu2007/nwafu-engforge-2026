@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         EngForge 2026 工程训练智慧树自动答题
 // @namespace    https://mjy.js.org/nwafu-engforge-2026/
-// @version      2.1.3
+// @version      2.1.4
 // @description  面向西北农林科技大学 2026 年 11 月开展的工程训练智慧树课程：内置全课静态题库（1,071 题覆盖 11 项作业与 91 个知识点），支持一键全自动托管（自动刷必学课 → 章节测验满分连刷 → 补齐剩余掌握度小测验）与跨刷新/重启断点续做。
 // @author       majianyu2007
 // @homepageURL  https://mjy.js.org/nwafu-engforge-2026/
@@ -24,7 +24,7 @@
 (function () {
   'use strict';
 
-  const VERSION = '2.1.3';
+  const VERSION = '2.1.4';
   const HW_BANK_URL = 'https://mjy.js.org/nwafu-engforge-2026/data/questions.json';
   const MASTERY_BANK_URL = 'https://mjy.js.org/nwafu-engforge-2026/data/mastery-questions.json';
   const HOMEPAGE_URL = 'https://mjy.js.org/nwafu-engforge-2026/';
@@ -39,8 +39,12 @@
     hwBankCache: 'engforge_2026_bank_cache_v1',
     masteryBankCache: 'engforge_2026_mastery_bank_cache_v2',
     prefs: 'engforge_2026_prefs_v2',
-    pipeline: 'engforge_2026_pipeline_v2'
+    pipeline: 'engforge_2026_pipeline_v2',
+    noQuizNodes: 'engforge_2026_no_quiz_nodes_v1'
   };
+
+  // Nodes marked freeExam=0 in course catalog yet having qpNum=0 (zero questions on platform, e.g. 机器人编程)
+  const KNOWN_EMPTY_MASTERY_NODE_IDS = ['2014181998374383616'];
 
   const STAGE_LABELS = {
     study: '自动刷课',
@@ -131,6 +135,51 @@
     const next = { ...getPrefs(), ...patch };
     storeSet(KEYS.prefs, next);
     return next;
+  }
+
+  function getNoQuizSet(courseId) {
+    const all = storeGet(KEYS.noQuizNodes, {}) || {};
+    const cid = String(courseId || 'default');
+    const saved = Array.isArray(all[cid]) ? all[cid] : [];
+    const cleared = Array.isArray(all[`${cid}:cleared`]) ? new Set(all[`${cid}:cleared`]) : new Set();
+    const out = new Set();
+    for (const id of KNOWN_EMPTY_MASTERY_NODE_IDS) {
+      if (!cleared.has(id)) out.add(id);
+    }
+    for (const k of saved) out.add(k);
+    return out;
+  }
+
+  function markNodeNoQuiz(courseId, nodeUid, title) {
+    const all = storeGet(KEYS.noQuizNodes, {}) || {};
+    const cid = String(courseId || 'default');
+    const set = new Set(Array.isArray(all[cid]) ? all[cid] : []);
+    if (nodeUid) set.add(String(nodeUid));
+    if (title) set.add(String(title));
+    all[cid] = Array.from(set);
+    storeSet(KEYS.noQuizNodes, all);
+  }
+
+  function unmarkNodeNoQuiz(courseId, nodeUid, title) {
+    const all = storeGet(KEYS.noQuizNodes, {}) || {};
+    const cid = String(courseId || 'default');
+    let changed = false;
+    if (Array.isArray(all[cid])) {
+      const next = all[cid].filter((k) => k !== String(nodeUid) && k !== String(title));
+      if (next.length !== all[cid].length) {
+        all[cid] = next;
+        changed = true;
+      }
+    }
+    if (nodeUid && KNOWN_EMPTY_MASTERY_NODE_IDS.includes(String(nodeUid))) {
+      const cl = new Set(Array.isArray(all[`${cid}:cleared`]) ? all[`${cid}:cleared`] : []);
+      if (!cl.has(String(nodeUid))) {
+        cl.add(String(nodeUid));
+        all[`${cid}:cleared`] = Array.from(cl);
+        changed = true;
+      }
+    }
+    if (changed) storeSet(KEYS.noQuizNodes, all);
   }
 
   function extractCourseContext() {
@@ -2864,9 +2913,13 @@
       nodes = scanKnowledgeStudyNodes();
       const skipStudy = new Set(pipe?.study?.skippedNodes || []);
       const skipMastery = new Set(pipe?.mastery?.skippedNodes || []);
+      const noQuizSet = getNoQuizSet(ctx.courseId);
+      const isNoQuizNode = (n) =>
+        (n.mastery == null || n.mastery === 0) &&
+        (noQuizSet.has(n.nodeUid) || noQuizSet.has(n.title));
       const pendingStudy = nodes.filter((n) => n.studyPct < 100 && !skipStudy.has(n.nodeUid || n.title));
       const doneStudy = nodes.filter((n) => n.studyPct >= 100);
-      const testable = nodes.filter((n) => !n.exempt);
+      const testable = nodes.filter((n) => !n.exempt && !isNoQuizNode(n));
       const doneMastery = testable.filter((n) => n.mastery >= MASTERY_DONE_THRESHOLD);
       const pendingMastery = testable.filter((n) => n.mastery < MASTERY_DONE_THRESHOLD && !skipMastery.has(n.title));
       return {
@@ -3488,9 +3541,13 @@
 
       if (latest.isExempt || !latest.canTest || (latest.mastery != null && latest.mastery >= MASTERY_DONE_THRESHOLD)) {
         const alreadyDone = latest.mastery != null && latest.mastery >= MASTERY_DONE_THRESHOLD;
+        if (!alreadyDone && !latest.isExempt && !latest.canTest) {
+          // Confirmed non-exempt node with zero questions on platform (e.g. 机器人编程 qpNum=0)
+          markNodeNoQuiz(ctx.courseId, ctx.nodeUid, latest.title);
+        }
         statusEl.textContent = alreadyDone
           ? `✓ 「${latest.title}」掌握度已达 ${latest.mastery}%，正在继续…`
-          : `跳过「${latest.title}」（${latest.isExempt ? '免考' : '暂无可测题目'}）…`;
+          : `跳过「${latest.title}」（${latest.isExempt ? '免考' : '本节暂无小测题目'}）…`;
 
         if (pipe.scope === 'single-mastery') {
           completeCurrentStageOrFinish(pipe);
@@ -3504,6 +3561,8 @@
         if (!cancelled && token === currentRouteToken && ms.returnUrl) location.href = ms.returnUrl;
         return;
       }
+
+      unmarkNodeNoQuiz(ctx.courseId, ctx.nodeUid, latest.title);
 
       statusEl.textContent = `「${latest.title}」当前掌握度 ${latest.mastery ?? 0}%，正在进入测验…`;
       savePipeline({
@@ -3575,6 +3634,7 @@
     renderLearnResumeCard();
 
     let localStudyRunning = false;
+    const learnEnteredAt = Date.now();
 
     const standaloneSync = () => {
       if (localStudyRunning) return;
@@ -3589,10 +3649,18 @@
         studyBtn.disabled = false;
       }
       if (cur.canTest) {
+        unmarkNodeNoQuiz(ctx.courseId, ctx.nodeUid, cur.title);
         quizBtn.textContent = cur.isExempt ? '做免考练习' : '刷满掌握度';
         quizBtn.disabled = false;
+      } else if (cur.isExempt) {
+        quizBtn.textContent = '本节免考';
+        quizBtn.disabled = true;
+      } else if (Date.now() - learnEnteredAt > 4000) {
+        markNodeNoQuiz(ctx.courseId, ctx.nodeUid, cur.title);
+        quizBtn.textContent = '本节无小测';
+        quizBtn.disabled = true;
       } else {
-        quizBtn.textContent = cur.isExempt ? '本节免考' : '检测中…';
+        quizBtn.textContent = '检测中…';
         quizBtn.disabled = true;
       }
       statusEl.textContent = `「${cur.title}」必学待完成 ${cur.reqPending}/${cur.reqTotal}${cur.mastery != null ? ` · 掌握度 ${cur.mastery}%` : ''}`;
